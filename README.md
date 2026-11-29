@@ -17,14 +17,16 @@ DB_PATH = 'data/2026-10-18_030000.db'
 
 ```python
 from aodaisho.kit import from_here
-from aodaisho.vault import open_sqlite
+from aodaisho.vault import create_sqlite, open_sqlite
 
 from db_path import DB_PATH
 
 here = from_here(__file__)
+create_sqlite(here(DB_PATH))
 with open_sqlite(here(DB_PATH)) as db:
     db.create_table('urls', {
         'url': 'TEXT',
+        'list_price': 'TEXT',
         'saved_at': 'TEXT',
     })
     db.create_table('pages', {
@@ -33,6 +35,7 @@ with open_sqlite(here(DB_PATH)) as db:
         'final_url': 'TEXT',
         'http_status': 'INTEGER',
         'html_zstd': 'BLOB',
+        'list_price': 'TEXT',
     })
 ```
 
@@ -93,14 +96,15 @@ with (
             if response.status != 200:
                 logger.warning(f'HTTP {response.status}: {response.url!r}')
                 continue
-            if tree.into_every('div').seeking.one('現在掲載中の物件はありません'):
+            if tree.into_every('main div').seeking.one('現在掲載中の物件はありません'):
                 break
-            bukken_cards = tree.into_every('ul li div a[href^="https://home.katitas.jp"]:has(p)')
+            bukken_cards = tree.into_every('ul li a[href^="https://katitas.jp/buyers_search/property/"]:has(p)')
             if not bukken_cards:
                 logger.warning(f'no listings: {prefecture_url!r} page={page_num}')
             for bukken_card in bukken_cards:
                 urls_table.insert({
                     'url': bukken_card.url,
+                    'list_price': bukken_card.into_every('span:not(:has(span))').seeking.one('万円').before('span').text,
                     'saved_at': now_jst(),
                 })
             nap(1, 2)
@@ -123,51 +127,93 @@ from aodaisho.vault import open_sqlite
 
 from db_path import DB_PATH
 
+# 前回分を流用するときは None の行を消し、こちらを使う
+# PREV_PATH = 'data/2026-10-11_030000.db'
+PREV_PATH = None
+
 here = from_here(__file__)
 save_log(here('log/scraping.log'))
 db_path = here(DB_PATH)
 
-with (
-    open_sqlite(db_path) as db,
-    open_patchright(
-        browser_options={'channel': 'chrome', 'headless': False},
-        context_options={'viewport': {'width': 1920, 'height': 1080}},
-        recycle=RecycleEvery(browser=300, context=100),
-    ) as session,
-):
-    urls_table = db.table('urls')
+with open_sqlite(db_path) as db:
     pages_table = db.table('pages')
 
-    urls = urls_table.to_df('url')['url'].dropna().unique()
-    df_pages = pages_table.to_df('request_url', 'http_status')
-    done = set(df_pages.loc[df_pages['http_status'].eq(200), 'request_url'])
-    todo = [u for u in urls if u not in done]
+    done = db.read_sql(
+        '''
+        SELECT request_url FROM pages
+        WHERE http_status = 200 AND html_zstd IS NOT NULL
+        '''
+    )['request_url']
+    df_urls = db.read_sql('''
+        SELECT url, list_price
+        FROM urls
+        WHERE url IS NOT NULL
+    ''').drop_duplicates('url', keep='last')
+    df_todo = df_urls[~df_urls['url'].isin(done)]
+    priced = df_todo['list_price'].notna() & df_todo['list_price'].ne('')
 
-    prev_status = None
-    for request_url in tqdm(todo):
-        tree = tree_page(session.next_page())
-        response = tree.goto(request_url)
-        status = response.status if response else None
-        pages_table.upsert({
-            'saved_at': now_jst(),
-            'request_url': request_url,
-            'final_url': tree.raw.url if response else None,
-            'http_status': status,
-            'html_zstd': zstd_compress(tree.raw.content()) if status == 200 else None,
-        }, on='request_url')
+    if PREV_PATH:
+        scrape_targets = df_todo[~priced].to_dict('records')
+        with open_sqlite(here(PREV_PATH)) as prev_db:
+            for row in df_todo[priced].to_dict('records'):
+                found = prev_db.read_sql(
+                    '''
+                    SELECT * FROM pages
+                    WHERE request_url = ?
+                      AND list_price = ?
+                      AND http_status = 200
+                      AND html_zstd IS NOT NULL
+                    ''',
+                    [row['url'], row['list_price']],
+                )
+                if found.empty:
+                    scrape_targets.append(row)
+                    continue
+                prev = found.iloc[0]
+                pages_table.upsert({
+                    'saved_at': prev['saved_at'],
+                    'request_url': prev['url'],
+                    'final_url': prev['final_url'],
+                    'http_status': prev['http_status'],
+                    'html_zstd': prev['html_zstd'],
+                    'list_price': prev['list_price'],
+                }, on='request_url')
+    else:
+        scrape_targets = df_todo.to_dict('records')
 
-        if status == 429:
-            if prev_status == 429:
-                logger.error('429 twice, abort')
-                break
-            logger.warning(f'429: {request_url!r}')
-            nap(60, 90)
-        else:
-            nap(1, 2)
-            nap(4, 8, chance=0.15)
-            nap(20, 40, chance=0.02)
+    if scrape_targets:
+        with open_patchright(
+            browser_options={'channel': 'chrome', 'headless': False},
+            context_options={'viewport': {'width': 1920, 'height': 1080}},
+            recycle=RecycleEvery(browser=300, context=100),
+        ) as session:
+            prev_status = None
+            for row in tqdm(scrape_targets):
+                request_url = row['url']
+                tree = tree_page(session.next_page())
+                response = tree.goto(request_url)
+                status = response.status if response else None
+                pages_table.upsert({
+                    'saved_at': now_jst(),
+                    'request_url': request_url,
+                    'final_url': tree.raw.url if response else None,
+                    'http_status': status,
+                    'html_zstd': zstd_compress(tree.raw.content()) if status == 200 else None,
+                    'list_price': row['list_price'],
+                }, on='request_url')
 
-        prev_status = status
+                if status == 429:
+                    if prev_status == 429:
+                        logger.error('429 twice, abort')
+                        break
+                    logger.warning(f'429: {request_url!r}')
+                    nap(60, 90)
+                else:
+                    nap(1, 2)
+                    nap(4, 8, chance=0.15)
+                    nap(20, 40, chance=0.02)
+
+                prev_status = status
 ```
 
 ### discover.py

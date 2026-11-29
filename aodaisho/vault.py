@@ -23,12 +23,10 @@ def _quote_ident(name: str) -> str:
     return f'"{name}"'
 
 
-def _connect(path: Path, *, readonly: bool) -> sqlite3.Connection:
-    if readonly:
-        uri = path.resolve().as_uri() + '?mode=ro'
-        conn = sqlite3.connect(uri, uri=True, timeout=30.0, autocommit=True)
-    else:
-        conn = sqlite3.connect(path, timeout=30.0, autocommit=True)
+def _connect(path: Path, *, mode: str) -> sqlite3.Connection:
+    uri = path.resolve().as_uri() + f'?mode={mode}'
+    conn = sqlite3.connect(uri, uri=True, timeout=30.0, autocommit=True)
+    if mode != 'ro':
         conn.execute('PRAGMA journal_mode = WAL')
         conn.execute('PRAGMA synchronous = NORMAL')
     return conn
@@ -70,15 +68,6 @@ class Table:
         action = f'UPDATE SET {sets}' if sets else 'NOTHING'
         sql = f'{self._insert_sql(list(row))} ON CONFLICT({_quote_ident(on)}) DO {action}'
         self._write('upsert', sql, tuple(row.values()))
-
-    def to_df(self, *columns: str) -> pd.DataFrame:
-        quoted_cols = ', '.join(_quote_ident(c) for c in columns) if columns else '*'
-        sql = f'SELECT {quoted_cols} FROM {self._quoted_name}'
-        try:
-            return pd.read_sql_query(sql, self._conn)
-        except Exception as e:
-            logger.error(f'[to_df] {self._name} {type(e).__name__}: {e}')
-            raise
 
 
 class SqliteDb:
@@ -122,12 +111,39 @@ class SqliteDb:
     def table(self, name: str) -> Table:
         return Table(self._conn, name)
 
+    def read_sql(self, sql: str, params: Sequence[Any] | None = None) -> pd.DataFrame:
+        '''sql を実行し、結果を DataFrame で返す。プレースホルダの値は params に置く。'''
+        try:
+            return pd.read_sql_query(sql, self._conn, params=params)
+        except Exception as e:
+            logger.error(f'[read_sql] {type(e).__name__}: {e}')
+            raise
+
+
+def create_sqlite(path: str | Path) -> None:
+    '''空の SQLite ファイルを作る。既にあればエラー。'''
+    path = Path(path)
+    try:
+        if path.exists():
+            raise FileExistsError(path)
+        _ensure_parent(path)
+        with closing(_connect(path, mode='rwc')):
+            pass
+    except Exception as e:
+        logger.error(f'[create_sqlite] {path} {type(e).__name__}: {e}')
+        raise
+
 
 @contextmanager
 def open_sqlite(path: str | Path) -> Iterator[SqliteDb]:
+    '''既存の SQLite ファイルを読み書きで開く。ファイルが無ければエラー。'''
     path = Path(path)
-    _ensure_parent(path)
-    with closing(_connect(path, readonly=False)) as conn:
+    try:
+        conn = _connect(path, mode='rw')
+    except Exception as e:
+        logger.error(f'[open_sqlite] {path} {type(e).__name__}: {e}')
+        raise
+    with closing(conn):
         yield SqliteDb(conn)
 
 
@@ -140,7 +156,7 @@ def _map_range[T](
     sql = f'SELECT rowid, * FROM {_quote_ident(table)} WHERE rowid BETWEEN ? AND ? ORDER BY rowid'
     results: list[T] = []
     errors: list[str] = []
-    with closing(_connect(path, readonly=True)) as conn:
+    with closing(_connect(path, mode='ro')) as conn:
         cur = conn.execute(sql, bounds)
         cols = [d[0] for d in cur.description[1:]]
         for rowid, *values in cur:
@@ -172,7 +188,7 @@ def map_sqlite[T](
     path = Path(path).resolve()
     quoted_table = _quote_ident(table)
     try:
-        with closing(_connect(path, readonly=True)) as conn:
+        with closing(_connect(path, mode='ro')) as conn:
             cur = conn.execute(f'SELECT rowid FROM {quoted_table} ORDER BY rowid')
             rowids = [rowid for (rowid,) in cur]
     except Exception as e:
