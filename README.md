@@ -150,9 +150,9 @@ with open_sqlite(db_path) as db:
         WHERE url IS NOT NULL
     ''').drop_duplicates('url', keep='last')
     df_todo = df_urls[~df_urls['url'].isin(done)]
-    priced = df_todo['list_price'].notna() & df_todo['list_price'].ne('')
 
     if PREV_PATH:
+        priced = df_todo['list_price'].notna() & df_todo['list_price'].ne('')
         scrape_targets = df_todo[~priced].to_dict('records')
         with open_sqlite(here(PREV_PATH)) as prev_db:
             for row in df_todo[priced].to_dict('records'):
@@ -166,18 +166,18 @@ with open_sqlite(db_path) as db:
                     ''',
                     [row['url'], row['list_price']],
                 )
-                if found.empty:
+                if len(found) == 1:
+                    prev = found.iloc[0]
+                    pages_table.upsert({
+                        'saved_at': prev['saved_at'],
+                        'request_url': prev['request_url'],
+                        'final_url': prev['final_url'],
+                        'http_status': prev['http_status'],
+                        'html_zstd': prev['html_zstd'],
+                        'list_price': prev['list_price'],
+                    }, on='request_url')
+                else:
                     scrape_targets.append(row)
-                    continue
-                prev = found.iloc[0]
-                pages_table.upsert({
-                    'saved_at': prev['saved_at'],
-                    'request_url': prev['url'],
-                    'final_url': prev['final_url'],
-                    'http_status': prev['http_status'],
-                    'html_zstd': prev['html_zstd'],
-                    'list_price': prev['list_price'],
-                }, on='request_url')
     else:
         scrape_targets = df_todo.to_dict('records')
 
