@@ -77,9 +77,11 @@ class _PlaywrightSessionBase:
         self._page = self._context.new_page()
 
     def _close_page(self) -> None:
-        if self._page is not None:
-            self._page.close()
-        self._page = None
+        try:
+            if self._page is not None:
+                self._page.close()
+        finally:
+            self._page = None
 
     def _open_context(self) -> None:
         self._context = self._browser.new_context(**self._context_options)
@@ -88,10 +90,14 @@ class _PlaywrightSessionBase:
         self._open_page()
 
     def _close_context(self) -> None:
-        self._close_page()
-        if self._context is not None:
-            self._context.close()
-        self._context = None
+        try:
+            self._close_page()
+        finally:
+            try:
+                if self._context is not None:
+                    self._context.close()
+            finally:
+                self._context = None
 
 
 class PatchrightSession(_PlaywrightSessionBase):
@@ -124,21 +130,30 @@ class PatchrightSession(_PlaywrightSessionBase):
     ) -> None:
         if not self._entered:
             return
-        self._close_browser()
-        self._pw.stop()
-        self._pw = None
-        self._page_calls = 0
-        self._entered = False
+        try:
+            self._close_browser()
+        finally:
+            try:
+                if self._pw is not None:
+                    self._pw.stop()
+            finally:
+                self._pw = None
+                self._page_calls = 0
+                self._entered = False
 
     def _open_browser(self) -> None:
         self._browser = self._pw.chromium.launch(**self._browser_options)
         self._open_context()
 
     def _close_browser(self) -> None:
-        self._close_context()
-        if self._browser is not None:
-            self._browser.close()
-        self._browser = None
+        try:
+            self._close_context()
+        finally:
+            try:
+                if self._browser is not None:
+                    self._browser.close()
+            finally:
+                self._browser = None
 
 
 class CamoufoxSession(_PlaywrightSessionBase):
@@ -170,9 +185,11 @@ class CamoufoxSession(_PlaywrightSessionBase):
     ) -> None:
         if not self._entered:
             return
-        self._close_browser()
-        self._page_calls = 0
-        self._entered = False
+        try:
+            self._close_browser()
+        finally:
+            self._page_calls = 0
+            self._entered = False
 
     def _open_browser(self) -> None:
         fox = Camoufox(**self._browser_options)
@@ -181,11 +198,15 @@ class CamoufoxSession(_PlaywrightSessionBase):
         self._open_context()
 
     def _close_browser(self) -> None:
-        self._close_context()
-        if self._stack is not None:
-            self._stack.close()
-        self._stack = None
-        self._browser = None
+        try:
+            self._close_context()
+        finally:
+            try:
+                if self._stack is not None:
+                    self._stack.close()
+            finally:
+                self._stack = None
+                self._browser = None
 
 
 def open_patchright(
