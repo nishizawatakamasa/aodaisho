@@ -30,12 +30,12 @@ with open_sqlite(here(DB_PATH)) as db:
         'saved_at': 'TEXT',
     })
     db.create_table('pages', {
-        'saved_at': 'TEXT',
         'request_url': 'TEXT UNIQUE',
         'final_url': 'TEXT',
         'http_status': 'INTEGER',
-        'html_zstd': 'BLOB',
         'list_price': 'TEXT',
+        'saved_at': 'TEXT',
+        'html_zstd': 'BLOB',
     })
 ```
 

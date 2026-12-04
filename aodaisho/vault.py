@@ -87,23 +87,33 @@ class SqliteDb:
             raise
 
     def info(self) -> None:
-        '''各テーブルの CREATE 文と現在の行数を表示する。'''
+        '''各テーブルの CREATE 文、現在の行数、NULLを含むカラムを表示する。'''
         try:
             tables = self._conn.execute(
                 '''
-                SELECT name, sql FROM sqlite_master
+                SELECT name, sql FROM sqlite_schema
                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
                 ORDER BY name
                 '''
             ).fetchall()
             for i, (name, sql) in enumerate(tables):
-                (n,) = self._conn.execute(
-                    f'SELECT COUNT(*) FROM {_quote_ident(name)}'
+                q_name = _quote_ident(name)
+                cols = [
+                    r[1] for r in self._conn.execute(f'PRAGMA table_info({q_name})')
+                ]
+                aggs = ['COUNT(*)'] + [
+                    f'COUNT(*) - COUNT({_quote_ident(c)})' for c in cols
+                ]
+                total, *null_counts = self._conn.execute(
+                    f'SELECT {", ".join(aggs)} FROM {q_name}'
                 ).fetchone()
                 if i:
                     print()
                 print(sql)
-                print(f'current rows: {n}')
+                print(f'rows: {total:,}')
+                for col, cnt in zip(cols, null_counts):
+                    if cnt > 0:
+                        print(f'  NULL {col}: {cnt:,} ({cnt / total * 100:.1f}%)')
         except Exception as e:
             logger.error(f'[info] {type(e).__name__}: {e}')
             raise
