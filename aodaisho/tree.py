@@ -246,7 +246,6 @@ class TreeElement(_PageScoped):
     def _resolved_url_from_attr(self, attr_name: str) -> str | None:
         if self._elem is None:
             return None
-        # iframe と <base href> は、要素の文書の baseURI が知っている。
         got = self._elem.evaluate(
             '''(el, name) => {
                 const raw = el.getAttribute(name);
