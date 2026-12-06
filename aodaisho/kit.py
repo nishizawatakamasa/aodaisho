@@ -5,16 +5,16 @@ import time
 import unicodedata as ud
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import zstandard as zstd
 from loguru import logger
 from selectolax.lexbor import LexborHTMLParser
 
 
-def parse_html(html: str | bytes) -> LexborHTMLParser | None:
+def parse_html(html: str | bytes, **kwargs: Any) -> LexborHTMLParser | None:
     try:
-        return LexborHTMLParser(html)
+        return LexborHTMLParser(html, **kwargs)
     except Exception as e:
         logger.error(f'[parse_html] {type(e).__name__}: {e}')
         return None

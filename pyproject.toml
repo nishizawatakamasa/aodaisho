@@ -13,7 +13,7 @@ authors = [{ name = "Nishizawa Takamasa" }]
 dependencies = [
     "patchright>=1.40",
     "playwright>=1.40",
-    "selectolax>=0.3",
+    "selectolax>=1.0.1",
     "pyarrow>=23.0",
     "numpy>=1.26",
     "pandas>=2.2",
