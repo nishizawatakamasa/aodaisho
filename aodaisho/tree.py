@@ -7,7 +7,6 @@ import time
 import unicodedata as ud
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urljoin
 
 from loguru import logger
 from patchright.sync_api import Frame as PatchFrame, Page as PatchPage, ElementHandle as PatchElementHandle, Response as PatchResponse
@@ -247,13 +246,27 @@ class TreeElement(_PageScoped):
     def _resolved_url_from_attr(self, attr_name: str) -> str | None:
         if self._elem is None:
             return None
-        if not (attr := self._elem.get_attribute(attr_name)):
+        # iframe と <base href> は、要素の文書の baseURI が知っている。
+        got = self._elem.evaluate(
+            '''(el, name) => {
+                const raw = el.getAttribute(name);
+                if (raw == null) return null;
+                const a = raw.trim();
+                if (!a) return null;
+                try {
+                    return [a, new URL(a, el.baseURI).href];
+                } catch {
+                    return [a, null];
+                }
+            }''',
+            attr_name,
+        )
+        if not got:
             return None
-        if not (a := attr.strip()):
+        raw, resolved = got
+        if _UNUSABLE_INLINE_URL.search(raw):
             return None
-        if _UNUSABLE_INLINE_URL.search(a):
-            return None
-        return urljoin(self._page.url, a)
+        return resolved or None
 
     @property
     def url(self) -> str | None:

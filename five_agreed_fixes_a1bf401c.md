@@ -12,8 +12,8 @@ todos:
     content: TreeShadowRoot.until の wait_for_function に arg= を付ける
     status: pending
   - id: iframe-frame
-    content: _frame は into_frame で新しい TreeFrame にだけ付き、子へコピーして URL の base に使う
-    status: pending
+    content: .url は要素の baseURI で解決し、フレームは要素に持たせない
+    status: completed
   - id: selectolax-parse
     content: selectolax>=1.0.1 にし、parse_html の引数を LexborHTMLParser へ転送する
     status: pending
@@ -67,21 +67,9 @@ frame.wait_for_function(
 
 ## 4. iframe の相対 URL
 
-`_page` はタブ、`_frame` は今いる文書。`None` は iframe の中ではない、という意味で `_PageScoped` に置く。URL の base は、フレームがあればその `frame.url`、無ければ `page.url`。文字列のコピーは持たない。
+[aodaisho/tree.py](aodaisho/tree.py) の `TreeElement._resolved_url_from_attr` は、属性を要素の文書に聞いて解決する。`getAttribute` と `new URL(値, el.baseURI)` を一つの `evaluate` で行い、往復は一回。`#` / `javascript:` / `mailto:` / `tel:` / `data:` は、解決後ではなく元の属性に対して今の正規表現で捨てる。
 
-文書が切り替わるのは `into_frame` のときだけ。呼んだ要素の `_frame` は書き換えず、`content_frame()` で新しい `TreeFrame` が生まれ、その `_frame` がその iframe になる。
-
-```python
-return self.tree_frame(self._elem.content_frame())
-```
-
-その後の `into`、`after`、`before`、shadow は、そのフレームを子へコピーするだけ。そこで取り直したり上書きしたりしない。ネストした iframe は、その要素で再び `into_frame` したときだけ、内側のフレームを持つ新しい `TreeFrame` になる。
-
-- `tree_element` と `tree_shadow_root` は、省略可能な `frame` を受け、`_PageScoped` 側は `self._frame` を渡す。既存の2引数呼び出しはそのまま動く。
-- `TreeElement` は受け取った frame を保持し、`_resolved_url_from_attr` の `urljoin` の base に使う。
-- `TreeShadowRoot` も同じ frame を保持する。shadow はホストの文書のまま。
-- `TreeFrame` は既に `_frame` を持っているので、`into` / `into_every` / `until` の中身は変えない。そこから作る要素にフレームが渡る。
-- メインページは `_frame is None` のまま。
+フレームは要素や shadow に持たせない。`TreeFrame._frame` は検索のためだけに残る。`_PageScoped` に `_frame` は置かない。
 
 ## 5. selectolax と `parse_html`
 
