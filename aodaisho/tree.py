@@ -128,7 +128,14 @@ class TreePage(_PageScoped):
                 time.sleep(random.uniform(*wait_range))
         logger.error(f'[goto] retries exhausted ({try_cnt}): {url!r}')
         return None
-    
+
+    def content(self) -> str | None:
+        try:
+            return self._page.content() or None
+        except Exception as e:
+            logger.warning(f'[content] {type(e).__name__}: {e} | url={self._page.url!r}')
+            return None
+
     def bytes_at(self, url: str | None) -> bytes | None:
         if not url:
             return None

@@ -198,7 +198,7 @@ with open_sqlite(db_path) as db:
                     'request_url': request_url,
                     'final_url': tree.raw.url if response else None,
                     'http_status': status,
-                    'html_zstd': zstd_compress(tree.raw.content()) if status == 200 else None,
+                    'html_zstd': zstd_compress(html) if status == 200 and (html := tree.content()) else None,
                     'list_price': row['list_price'],
                 }, on='request_url')
 
