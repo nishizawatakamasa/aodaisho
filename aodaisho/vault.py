@@ -8,9 +8,26 @@ from itertools import batched
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from loguru import logger
 from tqdm import tqdm
+
+def _sqlite_value(value: Any) -> Any:
+    '''pandas の NumPy スカラーと pd.NA を、sqlite3 がバインドできる型にする。
+
+    register_adapter では足りない。np.int64 は buffer を持つので、
+    sqlite3 がアダプタより先に BLOB として結び付ける。
+    '''
+    if value is pd.NA:
+        return None
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return float(value)
+    return value
 
 
 def _ensure_parent(path: Path) -> None:
@@ -45,7 +62,7 @@ class Table:
 
     def _write(self, op: str, sql: str, values: Sequence[Any]) -> None:
         try:
-            self._conn.execute(sql, values)
+            self._conn.execute(sql, tuple(_sqlite_value(v) for v in values))
         except Exception as e:
             logger.error(f'[{op}] {self._name} {type(e).__name__}: {e}')
             raise
