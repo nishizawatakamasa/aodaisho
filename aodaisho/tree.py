@@ -546,7 +546,7 @@ class TreeShadowRoot(_PageScoped):
         try:
             frame.wait_for_function(
                 '([el, sel]) => Boolean(el.shadowRoot?.querySelector(sel))',
-                [self._host, selector],
+                arg=[self._host, selector],
                 timeout=timeout,
             )
             return self.into(selector)
