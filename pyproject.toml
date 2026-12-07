@@ -11,12 +11,12 @@ requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Nishizawa Takamasa" }]
 dependencies = [
-    "patchright>=1.40",
-    "playwright>=1.40",
+    "patchright>=1.57",
+    "playwright>=1.57",
     "selectolax>=1.0.1",
-    "pyarrow>=23.0",
-    "numpy>=1.26",
-    "pandas>=2.2",
+    "numpy>=2.0",
+    "pandas>=2.2.2",
+    "pyarrow>=25",
     "camoufox>=0.4",
     "loguru>=0.7",
     "tqdm>=4.66",
