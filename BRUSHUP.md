@@ -154,6 +154,80 @@ Opus は次の形で [候補](#候補) の末尾へ追記する。番号は B-1 
 
 <!-- Opus がこの下へ追記する。人間が採否と順序を決める。Grok は状態が採用の先頭 1 件だけを実装する。 -->
 
+### B-1 crawl.py で、goto が失敗した回と打ち切った回も nap する
+
+- 状態: 提案
+- 痛み: README の crawl.py の内側ループでは、nap 3 連がループ本体の末尾にしかない。goto が None を返したとき、HTTP ステータスが 200 でないとき（429 や 5xx を含む）は `continue` で、「現在掲載中の物件はありません」を見つけたときは `break` で、どちらも nap を飛ばす。429 や 503 を返された直後に、待たずに次のページ番号へ行く。範囲外のページ番号に 404 を返すサイトでは、残り最大 199 ページを間隔なしで叩く。`break` の直後も、次の都道府県の 1 ページ目へ待たずに行く。scrape.py は 429 の回も含めて毎回寝ているので、crawl.py だけの穴である。
+- 対象: README の crawl.py、`for page_num in range(1, 200):` の内側ループ。ライブラリは変えない。
+- 責務: goto を 1 回呼んだら、結果がどうであれ、次の goto までに同じ nap 3 連を通るようにする。待つ秒数の並びと、`continue` / `break` / `else` の判断は今のまま。
+- 入出力: 使用例のコードだけの変更。nap 3 連を、ループ末尾から `response = tree.goto(...)` の直後、応答の判定より前へ移す。3 つの nap の引数と順序は変えない。
+- 減るもの: 失敗ページのあとと打ち切りのあとの、間隔なしの連続リクエスト。
+- 増えるもの: なし。ページを読む処理が nap のあとになるだけ。
+- 公開API: 壊れない。
+- 見送り境界: scrape.py の 429 の打ち切りを crawl.py へ持ち込まない。最初の `tree.goto('https://home.katitas.jp/buyers_search')` のあとに nap を足さない。nap 3 連をヘルパにまとめない。
+
+#### 実装メモ
+
+### B-2 ライブ木の読み取りで出たページ側の例外を、空として返す
+
+- 状態: 提案
+- 痛み: crawl.py は goto のあと、`tree.into_every(...)`、`.seeking.one(...)`（中で各要素の `text` を読む）、`bukken_card.url`、`.before('span').text` を例外処理なしで呼ぶ。このうちライブ木の `into` / `into_every`（TreePage、TreeElement、TreeFrame）、`text`、`attr`、`url`、`src` は、Playwright の例外をそのまま上げる。読み込みのあとでページが自分で遷移したり再読み込みしたりした場合（クライアント側リダイレクト、ボット判定ページの自動リロード）や、ページやブラウザが閉じた場合には、"Execution context was destroyed" などが上がり、crawl.py はプロセスごと止まる。crawl.py には再開の仕組みがないので、都道府県の最初からやり直しになり、urls に重複行が積まれる。同じ tree.py の中でも、`after` / `before` / `out`、`until`、`into_frame`、`into_shadow` の各動詞、`content`、`scroll`、`screenshot` はすでに例外をログして空を返している。「クロール中の探索失敗でプロセスを落とさない」が、一部の動詞にしか効いていない。
+- 対象: `aodaisho/tree.py`。`TreePage.into` / `into_every`、`TreeElement.into` / `into_every` / `text` / `attr` / `_resolved_url_from_attr`（`url` と `src` の中身）、`TreeFrame.into` / `into_every`。
+- 責務: 上の各メソッドが、Playwright の呼び出しで出た例外を捕まえ、ログして空を返す。空だったときにどうするか（飛ばす、warning を出す、打ち切る）は、呼び出し側のスクリプトに残す。
+- 入出力: 引数と戻りの型は変えない。例外のとき、`into` は空の TreeElement、`into_every` は空のグループ、`text` / `attr` / `url` / `src` は None を返す。捕まえるのは、既存のメソッドと同じく `Exception`。ログは warning で、既存の `until` と同じ形にする（`[動詞名] 例外型: メッセージ | selector=... | url=...`。selector の代わりに属性名を出すか、省く）。例外が出ないときの挙動は今と同じ。副作用はログだけ。
+- 減るもの: 読み取り中のページ遷移やページの消失で、crawl.py が止まること。
+- 増えるもの: 上の各メソッドに try / except とログ 1 行ずつ。新しい関数、引数、概念はない。Playwright が無効として例外を出すセレクタの書き間違いも、プロセスを止めずに warning と空の結果になる。
+- 公開API: 壊れない。今まで例外で止まっていた場面が、ログと空の結果に変わる。
+- 見送り境界: 保存 HTML の側（TreeParser / TreeNode）は変えない。map_sqlite が行ごとに例外を拾っているため。goto のリトライ、`until` の待ち、TreeShadowRoot には触らない。例外の種類による振り分けや、ページを作り直す処理は入れない。既存メソッドのログの level や文言は、合わせ直さない。
+
+#### 実装メモ
+
+### B-3 extract.py の dd_text に、ラベルを文字どおり渡す
+
+- 状態: 提案
+- 痛み: discover.py が集めるラベルは、dt の文字列を NFKC で正規化して strip したものであり、extract.py の dt_texts はそれを貼る前提になっている。seeking も同じ正規化をした文字列と照らすので、本来は貼ったラベルがそのまま当たる。ところが dd_text は、受け取った文字列を正規表現として `seeking.one` に渡す。そのため、ラベルに `(` `)` `[` `.` `+` `?` `*` などが入っていると一致しない。その列は全行 None になり、例外もログも出ない。今の extract.py でも、`引渡日(入居予定日)` と `引渡日(引渡予定日)` の 2 つだけは手でエスケープしてリストの外に置いてある。ラベルを貼るたびに、この手作業とエスケープ漏れが起きる。
+- 対象: README の extract.py。`extract` の中の `dd_text` と、それを呼ぶ `引渡日(入居予定日)` / `引渡日(引渡予定日)` の 2 行。ライブラリは変えない。
+- 責務: dd_text が、受け取ったラベルに `re.escape` をかけてから `dt_seeker.one` に渡す。部分一致（search）であることは今のまま。どのラベルを取るかは、スクリプトに残す。
+- 入出力: dd_text の引数と戻りは今のまま。文字列を受け、dd のテキストか None を返す。引数名は変えない。`import re` を足す。引渡日の 2 行は、引数をエスケープしない `'引渡日(入居予定日)'` と `'引渡日(引渡予定日)'` にする。返す辞書のキー、dt_texts の中身と順序は変えない。
+- 減るもの: 貼ったラベルを手でエスケープする作業と、エスケープ漏れで列が黙って空になる失敗。
+- 増えるもの: import 1 行と、dd_text の中の関数呼び出し 1 つ。dd_text には正規表現を渡せなくなる。正規表現を使いたいときは、`dt_seeker.one` を直接呼ぶ。
+- 公開API: 壊れない。
+- 見送り境界: 完全一致（`^...$`）にはしない。`価格` のような短いラベルが別の dt に部分一致するかどうかは、サイトごとの判断として残す。`seeking.one` 自体の意味（正規表現の search）は変えない。dt_texts を並べ替えたり、引渡日の 2 行をリストへ戻したりしない。
+
+#### 実装メモ
+
+### B-4 next_page で、閉じたページと切断されたブラウザを作り直す
+
+- 状態: 提案
+- 痛み: crawl.py と scrape.py は、`headless: False` の Chrome を長時間開いたまま回す。ブラウザが落ちる、ウィンドウを誤って閉じる、タブが閉じる、のどれかが起きても、`next_page` は死んだ Page をそのまま返し続ける。以降の goto は 1 件ごとに 3 回リトライしてから None になり、1 件あたり十数秒かかる。scrape.py は残りの行を `http_status` が None の状態で上書きし続け、crawl.py はページを `continue` で飛ばし続ける。RecycleEvery の page か context の閾値に達すると、死んだブラウザの上で `new_page` / `new_context` を呼んで例外になり、そこで止まる。crawl.py は再開できないので、飛ばしたページも含めて最初からやり直しになる。
+- 対象: `aodaisho/live.py` の `_PlaywrightSessionBase.next_page`。
+- 責務: Page を返す前に、ブラウザが接続中か（`is_connected()`）と、ページが閉じていないか（`is_closed()`）を見る。ブラウザが切断されていればブラウザから、ページだけが閉じていればページだけを作り直す。作り直した回は、その回の RecycleEvery の判定を飛ばす。作り直したことは warning で知らせる。なぜ落ちたのか、続けるのか止めるのかの判断は、スクリプトに残す。
+- 入出力: シグネチャと戻りは今のまま。作り直したときは warning ログを 1 行出す。切断されたブラウザの後始末（`_close_browser`）で出た例外は、warning でログして捨て、作り直しを続ける。新しいブラウザやページを開くこと自体に失敗したときは、今と同じく例外を上げる。呼び出し回数のカウンタは、今と同じく 1 進める。ブラウザとページが生きているときの挙動は今と同じ。
+- 減るもの: ブラウザやページが死んだあとに空振りの goto が続くことと、閾値に達したところで例外で止まること。
+- 増えるもの: next_page の先頭に生存確認の分岐が入る。live.py が loguru を import する（既存の依存）。
+- 公開API: 壊れない。
+- 見送り境界: goto の失敗回数を数えてブラウザを作り直す判断や、サイトにブロックされたと見なす判断は入れない。context だけが死んだ場合を個別に検出しない。setup_context の再実行は既存の `_open_context` に任せ、cookie などの状態は引き継がない。Camoufox の persistent_context は扱わない。
+
+#### 実装メモ
+
+### B-5 discover.py で pyperclip を使わない
+
+- 状態: 提案
+- 痛み: discover.py は `import pyperclip` でラベルをクリップボードへ送るが、pyperclip は aodaisho の依存に入っていない。README のとおり `uv add aodaisho` した環境に discover.py を貼ると、ModuleNotFoundError で動かない。crawl.py と scrape.py が直接 import する loguru と tqdm は aodaisho の依存なので、入っている。使用例の中で、宣言済みの依存の外にあるのは pyperclip だけである。
+- 対象: README の discover.py。`import pyperclip` の行と、`main` の最後の `pyperclip.copy(...)` の行。ライブラリは変えない。
+- 責務: ラベルの一覧を、今と同じ並びで 1 行に 1 つずつ、標準出力へ print する。出力をどこへ貼るかは、利用者に残す。
+- 入出力: 使用例のコードだけの変更。`pyperclip.copy` に渡していた文字列を、そのまま print に渡す。`import pyperclip` を消す。
+- 減るもの: 宣言されていない依存 1 つと、使用例を貼った直後の ImportError。
+- 増えるもの: なし。ただしクリップボードには入らなくなるので、端末から選択するか、出力をリダイレクトする手間が増える。
+- 公開API: 壊れない。
+- 見送り境界: pyperclip を aodaisho の依存に足さない。kit にクリップボードやテキスト書き出しの関数を足さない。README のインストール節は書き換えない。
+
+#### 実装メモ
+
 ## 不採用
 
 <!-- 実装しない。見送りの理由を残す場所。 -->
+
+- `zstd_decompress` と `parse_html` に None を通す案: discover / extract の定型が 1 行短くなるだけで、2 つの関数の型が広がる費用に見合わない。
+- 保存 HTML の TreeNode に `url` / `src` / `urls` を足す案: 保存 HTML には base URL が無く、final_url を渡す新しい引数か概念が要る。今の使用例は、保存 HTML からリンクを取っていない。
+- map_sqlite の子プロセスのログを save_log のファイルへ届ける案: loguru のプロセス間の設定が要って費用が高い。子プロセスの warning は端末には出ている。
