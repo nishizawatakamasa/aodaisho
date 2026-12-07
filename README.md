@@ -90,6 +90,9 @@ with (
         for page_num in range(1, 200):
             tree = tree_page(session.next_page())
             response = tree.goto(f'{prefecture_url}?{urlencode({"page": page_num})}')
+            nap(1, 2)
+            nap(4, 8, chance=0.15)
+            nap(20, 40, chance=0.02)
             if not response:
                 logger.error(f'goto failed: {prefecture_url!r} page={page_num}')
                 continue
@@ -107,9 +110,6 @@ with (
                     'list_price': bukken_card.into_every('span:not(:has(span))').seeking.one('万円').before('span').text,
                     'saved_at': now_jst(),
                 })
-            nap(1, 2)
-            nap(4, 8, chance=0.15)
-            nap(20, 40, chance=0.02)
         else:
             logger.warning(f'page limit reached: {prefecture_url!r}')
 ```
@@ -192,6 +192,9 @@ with open_sqlite(db_path) as db:
                 request_url = row['url']
                 tree = tree_page(session.next_page())
                 response = tree.goto(request_url)
+                nap(1, 2)
+                nap(4, 8, chance=0.15)
+                nap(20, 40, chance=0.02)
                 status = response.status if response else None
                 pages_table.upsert({
                     'saved_at': now_jst(),
@@ -208,11 +211,6 @@ with open_sqlite(db_path) as db:
                         break
                     logger.warning(f'429: {request_url!r}')
                     nap(60, 90)
-                else:
-                    nap(1, 2)
-                    nap(4, 8, chance=0.15)
-                    nap(20, 40, chance=0.02)
-
                 prev_status = status
 ```
 
