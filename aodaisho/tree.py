@@ -40,6 +40,13 @@ def _nfkc(s: str) -> str:
     return ud.normalize('NFKC', s)
 
 
+def _page_url_for_log(page: Page) -> str:
+    try:
+        return page.url
+    except Exception:
+        return '?'
+
+
 def tree_page(page: Page) -> TreePage:
     return TreePage(page)
 
@@ -97,11 +104,23 @@ class TreePage(_PageScoped):
         return self._page
 
     def into(self, selector: str) -> TreeElement:
-        elem = self._page.query_selector(selector)
+        try:
+            elem = self._page.query_selector(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element(None)
         return self.tree_element(elem)
 
     def into_every(self, selector: str) -> TreeElementGroup:
-        elems = self._page.query_selector_all(selector)
+        try:
+            elems = self._page.query_selector_all(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element_group([])
         return self.tree_element_group([self.tree_element(e) for e in elems])
 
     def goto(
@@ -132,7 +151,7 @@ class TreePage(_PageScoped):
         try:
             return self._page.content() or None
         except Exception as e:
-            logger.warning(f'[content] {type(e).__name__}: {e} | url={self._page.url!r}')
+            logger.warning(f'[content] {type(e).__name__}: {e} | url={_page_url_for_log(self._page)!r}')
             return None
 
     def bytes_at(self, url: str | None) -> bytes | None:
@@ -160,7 +179,7 @@ class TreePage(_PageScoped):
             elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
             return self.tree_element(elem)
         except Exception as e:
-            logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={self._page.url!r}')
+            logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
             return self.tree_element(None)
 
 
@@ -179,13 +198,25 @@ class TreeElement(_PageScoped):
     def into(self, selector: str) -> TreeElement:
         if self._elem is None:
             return self.tree_element(None)
-        elem = self._elem.query_selector(selector)
+        try:
+            elem = self._elem.query_selector(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element(None)
         return self.tree_element(elem)
 
     def into_every(self, selector: str) -> TreeElementGroup:
         if self._elem is None:
             return self.tree_element_group([])
-        elems = self._elem.query_selector_all(selector)
+        try:
+            elems = self._elem.query_selector_all(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element_group([])
         return self.tree_element_group([self.tree_element(e) for e in elems])
 
     @property
@@ -236,30 +267,49 @@ class TreeElement(_PageScoped):
     def text(self) -> str | None:
         if self._elem is None:
             return None
-        return text if (text := self._elem.text_content()) else None
+        try:
+            return text if (text := self._elem.text_content()) else None
+        except Exception as e:
+            logger.warning(
+                f'[text] {type(e).__name__}: {e} | url={_page_url_for_log(self._page)!r}'
+            )
+            return None
 
     def attr(self, attr_name: str) -> str | None:
         if self._elem is None:
             return None
-        return attr if (attr := self._elem.get_attribute(attr_name)) else None
+        try:
+            return attr if (attr := self._elem.get_attribute(attr_name)) else None
+        except Exception as e:
+            logger.warning(
+                f'[attr] {type(e).__name__}: {e} | attr={attr_name!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return None
 
     def _resolved_url_from_attr(self, attr_name: str) -> str | None:
         if self._elem is None:
             return None
-        got = self._elem.evaluate(
-            '''(el, name) => {
-                const raw = el.getAttribute(name);
-                if (raw == null) return null;
-                const a = raw.trim();
-                if (!a) return null;
-                try {
-                    return [a, new URL(a, el.baseURI).href];
-                } catch {
-                    return [a, null];
-                }
-            }''',
-            attr_name,
-        )
+        try:
+            got = self._elem.evaluate(
+                '''(el, name) => {
+                    const raw = el.getAttribute(name);
+                    if (raw == null) return null;
+                    const a = raw.trim();
+                    if (!a) return null;
+                    try {
+                        return [a, new URL(a, el.baseURI).href];
+                    } catch {
+                        return [a, null];
+                    }
+                }''',
+                attr_name,
+            )
+        except Exception as e:
+            verb = 'src' if attr_name == 'src' else 'url'
+            logger.warning(
+                f'[{verb}] {type(e).__name__}: {e} | attr={attr_name!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return None
         if not got:
             return None
         raw, resolved = got
@@ -285,7 +335,7 @@ class TreeElement(_PageScoped):
             )
             self._elem.wait_for_element_state('stable')
         except Exception as e:
-            logger.warning(f'[scroll] {type(e).__name__}: {e} | url={self._page.url!r}')
+            logger.warning(f'[scroll] {type(e).__name__}: {e} | url={_page_url_for_log(self._page)!r}')
 
     @staticmethod
     def _isolate_visibility_css(scope: str, attr: str) -> str:
@@ -325,7 +375,7 @@ class TreeElement(_PageScoped):
             )
         except Exception as e:
             logger.warning(
-                f'[screenshot isolate cleanup] {type(e).__name__}: {e} | url={self._page.url!r}'
+                f'[screenshot isolate cleanup] {type(e).__name__}: {e} | url={_page_url_for_log(self._page)!r}'
             )
 
     def screenshot(
@@ -355,7 +405,7 @@ class TreeElement(_PageScoped):
             )
             return True
         except Exception as e:
-            logger.warning(f'[screenshot] {type(e).__name__}: {e} | url={self._page.url!r}')
+            logger.warning(f'[screenshot] {type(e).__name__}: {e} | url={_page_url_for_log(self._page)!r}')
             return False
         finally:
             if isolate:
@@ -456,13 +506,25 @@ class TreeFrame(_PageScoped):
     def into(self, selector: str) -> TreeElement:
         if self._frame is None:
             return self.tree_element(None)
-        elem = self._frame.query_selector(selector)
+        try:
+            elem = self._frame.query_selector(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element(None)
         return self.tree_element(elem)
 
     def into_every(self, selector: str) -> TreeElementGroup:
         if self._frame is None:
             return self.tree_element_group([])
-        elems = self._frame.query_selector_all(selector)
+        try:
+            elems = self._frame.query_selector_all(selector)
+        except Exception as e:
+            logger.warning(
+                f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+            )
+            return self.tree_element_group([])
         return self.tree_element_group([self.tree_element(e) for e in elems])
 
     def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> TreeElement:
@@ -473,7 +535,7 @@ class TreeFrame(_PageScoped):
             return self.tree_element(elem)
         except Exception as e:
             logger.warning(
-                f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={self._page.url!r}'
+                f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
             return self.tree_element(None)
 
@@ -564,7 +626,7 @@ class TreeShadowRoot(_PageScoped):
             return self.into(selector)
         except Exception as e:
             logger.warning(
-                f'[into_shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={self._page.url!r}'
+                f'[into_shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
             return self.tree_element(None)
 

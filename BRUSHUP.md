@@ -154,33 +154,6 @@ Opus は次の形で [候補](#候補) の末尾へ追記する。番号は B-1 
 
 <!-- Opus がこの下へ追記する。人間が採否と順序を決める。Grok は状態が採用の先頭 1 件だけを実装する。 -->
 
-### B-1 crawl.py で、goto が失敗した回と打ち切った回も nap する
-
-- 状態: 提案
-- 痛み: README の crawl.py の内側ループでは、nap 3 連がループ本体の末尾にしかない。goto が None を返したとき、HTTP ステータスが 200 でないとき（429 や 5xx を含む）は `continue` で、「現在掲載中の物件はありません」を見つけたときは `break` で、どちらも nap を飛ばす。429 や 503 を返された直後に、待たずに次のページ番号へ行く。範囲外のページ番号に 404 を返すサイトでは、残り最大 199 ページを間隔なしで叩く。`break` の直後も、次の都道府県の 1 ページ目へ待たずに行く。scrape.py は 429 の回も含めて毎回寝ているので、crawl.py だけの穴である。
-- 対象: README の crawl.py、`for page_num in range(1, 200):` の内側ループ。ライブラリは変えない。
-- 責務: goto を 1 回呼んだら、結果がどうであれ、次の goto までに同じ nap 3 連を通るようにする。待つ秒数の並びと、`continue` / `break` / `else` の判断は今のまま。
-- 入出力: 使用例のコードだけの変更。nap 3 連を、ループ末尾から `response = tree.goto(...)` の直後、応答の判定より前へ移す。3 つの nap の引数と順序は変えない。
-- 減るもの: 失敗ページのあとと打ち切りのあとの、間隔なしの連続リクエスト。
-- 増えるもの: なし。ページを読む処理が nap のあとになるだけ。
-- 公開API: 壊れない。
-- 見送り境界: scrape.py の 429 の打ち切りを crawl.py へ持ち込まない。最初の `tree.goto('https://home.katitas.jp/buyers_search')` のあとに nap を足さない。nap 3 連をヘルパにまとめない。
-
-#### 実装メモ
-
-### B-2 ライブ木の読み取りで出たページ側の例外を、空として返す
-
-- 状態: 提案
-- 痛み: crawl.py は goto のあと、`tree.into_every(...)`、`.seeking.one(...)`（中で各要素の `text` を読む）、`bukken_card.url`、`.before('span').text` を例外処理なしで呼ぶ。このうちライブ木の `into` / `into_every`（TreePage、TreeElement、TreeFrame）、`text`、`attr`、`url`、`src` は、Playwright の例外をそのまま上げる。読み込みのあとでページが自分で遷移したり再読み込みしたりした場合（クライアント側リダイレクト、ボット判定ページの自動リロード）や、ページやブラウザが閉じた場合には、"Execution context was destroyed" などが上がり、crawl.py はプロセスごと止まる。crawl.py には再開の仕組みがないので、都道府県の最初からやり直しになり、urls に重複行が積まれる。同じ tree.py の中でも、`after` / `before` / `out`、`until`、`into_frame`、`into_shadow` の各動詞、`content`、`scroll`、`screenshot` はすでに例外をログして空を返している。「クロール中の探索失敗でプロセスを落とさない」が、一部の動詞にしか効いていない。
-- 対象: `aodaisho/tree.py`。`TreePage.into` / `into_every`、`TreeElement.into` / `into_every` / `text` / `attr` / `_resolved_url_from_attr`（`url` と `src` の中身）、`TreeFrame.into` / `into_every`。
-- 責務: 上の各メソッドが、Playwright の呼び出しで出た例外を捕まえ、ログして空を返す。空だったときにどうするか（飛ばす、warning を出す、打ち切る）は、呼び出し側のスクリプトに残す。
-- 入出力: 引数と戻りの型は変えない。例外のとき、`into` は空の TreeElement、`into_every` は空のグループ、`text` / `attr` / `url` / `src` は None を返す。捕まえるのは、既存のメソッドと同じく `Exception`。ログは warning で、既存の `until` と同じ形にする（`[動詞名] 例外型: メッセージ | selector=... | url=...`。selector の代わりに属性名を出すか、省く）。例外が出ないときの挙動は今と同じ。副作用はログだけ。
-- 減るもの: 読み取り中のページ遷移やページの消失で、crawl.py が止まること。
-- 増えるもの: 上の各メソッドに try / except とログ 1 行ずつ。新しい関数、引数、概念はない。Playwright が無効として例外を出すセレクタの書き間違いも、プロセスを止めずに warning と空の結果になる。
-- 公開API: 壊れない。今まで例外で止まっていた場面が、ログと空の結果に変わる。
-- 見送り境界: 保存 HTML の側（TreeParser / TreeNode）は変えない。map_sqlite が行ごとに例外を拾っているため。goto のリトライ、`until` の待ち、TreeShadowRoot には触らない。例外の種類による振り分けや、ページを作り直す処理は入れない。既存メソッドのログの level や文言は、合わせ直さない。
-
-#### 実装メモ
 
 ### B-3 extract.py の dd_text に、ラベルを文字どおり渡す
 
@@ -282,8 +255,3 @@ Opus は次の形で [候補](#候補) の末尾へ追記する。番号は B-1 
 
 ## 不採用
 
-<!-- 実装しない。見送りの理由を残す場所。 -->
-
-- `zstd_decompress` と `parse_html` に None を通す案: discover / extract の定型が 1 行短くなるだけで、2 つの関数の型が広がる費用に見合わない。
-- 保存 HTML の TreeNode に `url` / `src` / `urls` を足す案: 保存 HTML には base URL が無く、final_url を渡す新しい引数か概念が要る。今の使用例は、保存 HTML からリンクを取っていない。
-- map_sqlite の子プロセスのログを save_log のファイルへ届ける案: loguru のプロセス間の設定が要って費用が高い。子プロセスの warning は端末には出ている。
