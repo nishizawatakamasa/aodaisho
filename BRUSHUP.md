@@ -170,19 +170,6 @@ Opus は次の形で [候補](#候補) の末尾へ追記する。番号は B-1 
 
 #### 実装メモ
 
-### B-5 discover.py で pyperclip を使わない
-
-- 状態: 提案
-- 痛み: discover.py は `import pyperclip` でラベルをクリップボードへ送るが、pyperclip は aodaisho の依存に入っていない。README のとおり `uv add aodaisho` した環境に discover.py を貼ると、ModuleNotFoundError で動かない。crawl.py と scrape.py が直接 import する loguru と tqdm は aodaisho の依存なので、入っている。使用例の中で、宣言済みの依存の外にあるのは pyperclip だけである。
-- 対象: README の discover.py。`import pyperclip` の行と、`main` の最後の `pyperclip.copy(...)` の行。ライブラリは変えない。
-- 責務: ラベルの一覧を、今と同じ並びで 1 行に 1 つずつ、標準出力へ print する。出力をどこへ貼るかは、利用者に残す。
-- 入出力: 使用例のコードだけの変更。`pyperclip.copy` に渡していた文字列を、そのまま print に渡す。`import pyperclip` を消す。
-- 減るもの: 宣言されていない依存 1 つと、使用例を貼った直後の ImportError。
-- 増えるもの: なし。ただしクリップボードには入らなくなるので、端末から選択するか、出力をリダイレクトする手間が増える。
-- 公開API: 壊れない。
-- 見送り境界: pyperclip を aodaisho の依存に足さない。kit にクリップボードやテキスト書き出しの関数を足さない。README のインストール節は書き換えない。
-
-#### 実装メモ
 
 ### B-6 グループの番号指定が範囲外のとき、空を返す
 
