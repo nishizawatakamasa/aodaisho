@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing, contextmanager
@@ -174,6 +175,18 @@ def open_sqlite(path: str | Path) -> Iterator[SqliteDb]:
         yield SqliteDb(conn)
 
 
+def _map_row_error(rowid: int, exc: Exception) -> str:
+    frames = [
+        f'{Path(frame.filename).name}:{frame.lineno} {frame.name}'
+        for frame in traceback.extract_tb(exc.__traceback__)
+        if frame.name != '_map_range'
+    ]
+    message = f'rowid={rowid} {type(exc).__name__}: {exc}'
+    if not frames:
+        return message
+    return f'{message} | {" > ".join(frames)}'
+
+
 def _map_range[T](
     path: Path,
     table: str,
@@ -190,7 +203,7 @@ def _map_range[T](
             try:
                 results.append(fn(dict(zip(cols, values))))
             except Exception as e:
-                errors.append(f'rowid={rowid} {type(e).__name__}: {e}')
+                errors.append(_map_row_error(rowid, e))
     return results, errors
 
 
