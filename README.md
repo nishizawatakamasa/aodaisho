@@ -251,6 +251,7 @@ if __name__ == '__main__':
 ### extract.py
 
 ```python
+import re
 from typing import Any
 
 from aodaisho.tree import tree_parser
@@ -275,7 +276,7 @@ def extract(row: dict[str, Any]) -> dict:
     dt_seeker = tree.into_every('dt').seeking
 
     def dd_text(pattern: str) -> str | None:
-        return dt_seeker.one(pattern).after('dd').text
+        return dt_seeker.one(re.escape(pattern)).after('dd').text
     
     dt_texts = [
         '価格',
@@ -319,6 +320,8 @@ def extract(row: dict[str, Any]) -> dict:
         '築年月',
         '建物面積',
         '引渡し',
+        '引渡日(入居予定日)',
+        '引渡日(引渡予定日)',
         '私道面積',
     ]
 
@@ -330,9 +333,7 @@ def extract(row: dict[str, Any]) -> dict:
         '取り扱い店舗': p_seeker.one('取り扱い店舗').after('p').text,
         'スタッフからのコメント': tree.into('.js-staff_comment').text,
         '物件の魅力': p_seeker.one('物件の魅力').after('p').text,
-        'img_desc': '\n'.join(tree.into_every('p.text-left').seeking.one('画像をクリックすると拡大画像がご覧に').after('ul').into_every('li').texts),
-        '引渡日(入居予定日)': dd_text(r'引渡日\(入居予定日\)'),
-        '引渡日(引渡予定日)': dd_text(r'引渡日\(引渡予定日\)'),
+        'img_desc': '\n'.join(tree.into_every('p.text-left').seeking.one(r'画像を(?:クリック|タップ)すると拡大画像がご覧に').after('ul').into_every('li').texts),
     } | {dt_text: dd_text(dt_text) for dt_text in dt_texts}
 
 if __name__ == '__main__':
