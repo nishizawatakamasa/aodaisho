@@ -5,6 +5,7 @@ from types import TracebackType
 from typing import Any, Self
 
 from camoufox.sync_api import Camoufox
+from loguru import logger
 from patchright.sync_api import (
     BrowserContext as PatchrightBrowserContext,
     Page as PatchrightPage,
@@ -54,11 +55,22 @@ class _PlaywrightSessionBase:
         """Playwright の Page を返す。
 
         初回は browser → context → page を遅延オープンする。
-        以降は呼ぶたびに ``RecycleEvery`` の閾値を見て、必要なら page / context / browser を再生成する。
+        ブラウザが切断されていればブラウザから、ページが閉じていればページだけを作り直す。
+        そのあと ``RecycleEvery`` の閾値を見て、必要なら page / context / browser を再生成する。
         純粋な getter ではなく、呼び出しのたびに内部カウンタが進む（リサイクル間隔もこの回数基準）。
         """
         if not self._entered:
             raise RuntimeError('with ブロックの外で next_page() を呼べません')
+        if self._browser is not None and not self._browser.is_connected():
+            try:
+                self._close_browser()
+            except Exception as e:
+                logger.warning(f'[next_page] {type(e).__name__}: {e}')
+            self._open_browser()
+            logger.warning('[next_page] browser disconnected, reopened')
+        elif self._page is not None and self._page.is_closed():
+            self._open_page()
+            logger.warning('[next_page] page closed, reopened')
         if self._browser is None:
             self._open_browser()
         elif (b := self._recycle.browser) and self._page_calls % b == 0:
