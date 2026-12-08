@@ -426,6 +426,9 @@ class TreeElementGroup(_PageScoped):
     def __getitem__(self, key: int | slice) -> TreeElement | TreeElementGroup:
         if isinstance(key, slice):
             return TreeElementGroup(self._page, self._elems[key])
+        n = len(self._elems)
+        if isinstance(key, int) and (key >= n or key < -n):
+            return self.tree_element(None)
         return self._elems[key]
 
     def __add__(self, other: TreeElementGroup) -> TreeElementGroup:
@@ -722,6 +725,9 @@ class TreeNodeGroup:
     def __getitem__(self, key: int | slice) -> TreeNode | TreeNodeGroup:
         if isinstance(key, slice):
             return TreeNodeGroup(self._nodes[key])
+        n = len(self._nodes)
+        if isinstance(key, int) and (key >= n or key < -n):
+            return tree_node(None)
         return self._nodes[key]
 
     def __add__(self, other: TreeNodeGroup) -> TreeNodeGroup:
