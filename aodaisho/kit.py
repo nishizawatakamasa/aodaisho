@@ -89,6 +89,8 @@ def write_parquet(path: Path, rows: list[dict]) -> None:
     '''``rows`` を Parquet ファイルとして書き出す。
 
     pyarrow を直接使う（pandas 非依存）。``rows`` が空ならスキップ（警告のみ）。
+    列名は全行のキーを、最初に現れた順に集める。先頭行に無いキーは ``None`` として
+    その行に載せる（``from_pylist`` は先頭行のキーを列にするため）。
     列スキーマは各列の最初の non-None 値から推論されるので、**同一キーで型が
     混在するとエラーになる**ことがある点に注意。
     書き込み失敗はログしたあと例外を再送出する。
@@ -101,6 +103,9 @@ def write_parquet(path: Path, rows: list[dict]) -> None:
             logger.warning(f'[write_parquet] {path} no rows, skipped')
             return
         _ensure_parent(path)
+        names = list(dict.fromkeys(k for row in rows for k in row))
+        if list(rows[0]) != names:
+            rows = [{k: rows[0].get(k) for k in names}, *rows[1:]]
         pq.write_table(pa.Table.from_pylist(rows), path)
     except Exception as e:
         logger.error(f'[write_parquet] {path} {type(e).__name__}: {e}')
