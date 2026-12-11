@@ -273,7 +273,7 @@ def main() -> None:
 def extract(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
     tree = tree_parser(parse_html(zstd_decompress(blob)) if blob else None)
-    p_seeker = tree.into_every('p').seeking
+    p_seeker = tree.into_every('div > p').seeking
     dt_seeker = tree.into_every('dt').seeking
 
     def dd_text(pattern: str) -> str | None:
