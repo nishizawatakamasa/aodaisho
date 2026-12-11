@@ -39,16 +39,17 @@ with open_sqlite(here(DB_PATH)) as db:
     })
 ```
 
-### info_db.py
+### info_db.ipynb
 
 ```python
-from aodaisho.kit import from_here
 from aodaisho.vault import open_sqlite
-
-from db_path import DB_PATH
-
-here = from_here(__file__)
-with open_sqlite(here(DB_PATH)) as db:
+```
+```python
+with open_sqlite('data/2026-10-18_030000.db') as db:
+    db.info()
+```
+```python
+with open_sqlite('data/2026-10-11_030000.db') as db:
     db.info()
 ```
 
@@ -346,6 +347,9 @@ if __name__ == '__main__':
 import re
 
 import pandas as pd
+```
+```python
+# pd.read_parquet('parquet/extract.parquet').info()
 ```
 ```python
 df_shikutyoson = pd.read_csv('./shikutyoson.csv')
