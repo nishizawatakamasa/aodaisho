@@ -41,14 +41,14 @@ class _PlaywrightSessionBase:
         recycle: RecycleEvery | None = None,
         setup_context: Callable[[Context], None] | None = None,
     ) -> None:
-        self._recycle = recycle or RecycleEvery()
+        self._recycle_every = recycle or RecycleEvery()
         self._browser_options = browser_options or {}
         self._context_options = context_options or {}
         self._setup_context = setup_context
         self._browser = None
         self._context: Context | None = None
         self._page: Page | None = None
-        self._page_calls = 0
+        self._recycle_calls = 0
         self._entered = False
 
     def next_page(self) -> Page:
@@ -56,34 +56,47 @@ class _PlaywrightSessionBase:
 
         初回は browser → context → page を遅延オープンする。
         ブラウザが切断されていればブラウザから、ページが閉じていればページだけを作り直す。
-        そのあと ``RecycleEvery`` の閾値を見て、必要なら page / context / browser を再生成する。
-        純粋な getter ではなく、呼び出しのたびに内部カウンタが進む（リサイクル間隔もこの回数基準）。
+        これらはカウントせず、その回はそこで終わる。
+        準備ができている呼び出しだけ内部カウンタが進み、``RecycleEvery`` の閾値で page / context / browser を再生成する。
         """
         if not self._entered:
             raise RuntimeError('with ブロックの外で next_page() を呼べません')
-        if self._browser is not None and not self._browser.is_connected():
+        if self._prepare():
+            return self._page
+        self._recycle_calls += 1
+        self._recycle()
+        return self._page
+
+    def _prepare(self) -> bool:
+        """未準備なら開き直す。そのとき True。"""
+        if self._browser is None:
+            self._open_browser()
+            return True
+        if not self._browser.is_connected():
             try:
                 self._close_browser()
             except Exception as e:
                 logger.warning(f'[next_page] {type(e).__name__}: {e}')
             self._open_browser()
             logger.warning('[next_page] browser disconnected, reopened')
-        elif self._page is not None and self._page.is_closed():
+            return True
+        if self._page is not None and self._page.is_closed():
             self._open_page()
             logger.warning('[next_page] page closed, reopened')
-        if self._browser is None:
-            self._open_browser()
-        elif (b := self._recycle.browser) and self._page_calls % b == 0:
+            return True
+        return False
+
+    def _recycle(self) -> None:
+        """間隔に達していれば browser、context、page の順で作り直す。"""
+        if (b := self._recycle_every.browser) and self._recycle_calls % b == 0:
             self._close_browser()
             self._open_browser()
-        elif (c := self._recycle.context) and self._page_calls % c == 0:
+        elif (c := self._recycle_every.context) and self._recycle_calls % c == 0:
             self._close_context()
             self._open_context()
-        elif (p := self._recycle.page) and self._page_calls % p == 0:
+        elif (p := self._recycle_every.page) and self._recycle_calls % p == 0:
             self._close_page()
             self._open_page()
-        self._page_calls += 1
-        return self._page
 
     def _open_page(self) -> None:
         self._page = self._context.new_page()
@@ -150,7 +163,7 @@ class PatchrightSession(_PlaywrightSessionBase):
                     self._pw.stop()
             finally:
                 self._pw = None
-                self._page_calls = 0
+                self._recycle_calls = 0
                 self._entered = False
 
     def _open_browser(self) -> None:
@@ -200,7 +213,7 @@ class CamoufoxSession(_PlaywrightSessionBase):
         try:
             self._close_browser()
         finally:
-            self._page_calls = 0
+            self._recycle_calls = 0
             self._entered = False
 
     def _open_browser(self) -> None:
