@@ -123,6 +123,14 @@ class TreePage(_PageScoped):
             return self.tree_element_group([])
         return self.tree_element_group([self.tree_element(e) for e in elems])
 
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> TreeElement:
+        try:
+            elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
+            return self.tree_element(elem)
+        except Exception as e:
+            logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
+            return self.tree_element(None)
+
     def goto(
         self,
         url: str | None,
@@ -173,14 +181,6 @@ class TreePage(_PageScoped):
             return None
         finally:
             new_page.close()
-
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> TreeElement:
-        try:
-            elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.tree_element(elem)
-        except Exception as e:
-            logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
-            return self.tree_element(None)
 
 
 class TreeElement(_PageScoped):
@@ -570,18 +570,6 @@ class TreeShadowRoot(_PageScoped):
             logger.error(f'[shadow into] {type(e).__name__}: {e} | selector={selector!r}')
             return self.tree_element(None)
 
-    def into_every(self, selector: str) -> TreeElementGroup:
-        if not self:
-            return self.tree_element_group([])
-        try:
-            elems = self._shadow_matches(selector)
-            return self.tree_element_group([self.tree_element(e) for e in elems])
-        except Exception as e:
-            logger.error(
-                f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
-            )
-            return self.tree_element_group([])
-
     def _shadow_matches(self, selector: str) -> list[ElementHandle]:
         array_handle = self._host.evaluate_handle(
             '(el, sel) => el.shadowRoot?.querySelectorAll(sel) ?? []',
@@ -608,6 +596,18 @@ class TreeShadowRoot(_PageScoped):
         finally:
             for handle in props.values():
                 handle.dispose()
+
+    def into_every(self, selector: str) -> TreeElementGroup:
+        if not self:
+            return self.tree_element_group([])
+        try:
+            elems = self._shadow_matches(selector)
+            return self.tree_element_group([self.tree_element(e) for e in elems])
+        except Exception as e:
+            logger.error(
+                f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
+            )
+            return self.tree_element_group([])
 
     def until(self, selector: str, timeout: int = 15000) -> TreeElement:
         '''
