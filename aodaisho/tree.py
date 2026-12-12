@@ -220,17 +220,17 @@ class TreeElement(_PageScoped):
         return self.tree_element_group([self.tree_element(e) for e in elems])
 
     @property
-    def into_frame(self) -> TreeFrame:
+    def frame(self) -> TreeFrame:
         if self._elem is None:
             return self.tree_frame(None)
         try:
             return self.tree_frame(self._elem.content_frame())
         except Exception as e:
-            logger.error(f'[into_frame] {type(e).__name__}: {e}')
+            logger.error(f'[frame] {type(e).__name__}: {e}')
             return self.tree_frame(None)
 
     @property
-    def into_shadow(self) -> TreeShadowRoot:
+    def shadow(self) -> TreeShadowRoot:
         return self.tree_shadow_root(self._elem)
 
     def _walk_relative(self, selector: str, axis: str, label: str) -> TreeElement:
@@ -554,7 +554,7 @@ class TreeShadowRoot(_PageScoped):
         try:
             return bool(self._host.evaluate('el => Boolean(el.shadowRoot)'))
         except Exception as e:
-            logger.error(f'[into_shadow] {type(e).__name__}: {e}')
+            logger.error(f'[shadow] {type(e).__name__}: {e}')
             return False
 
     def into(self, selector: str) -> TreeElement:
@@ -567,7 +567,7 @@ class TreeShadowRoot(_PageScoped):
             ).as_element()
             return self.tree_element(elem)
         except Exception as e:
-            logger.error(f'[into_shadow into] {type(e).__name__}: {e} | selector={selector!r}')
+            logger.error(f'[shadow into] {type(e).__name__}: {e} | selector={selector!r}')
             return self.tree_element(None)
 
     def into_every(self, selector: str) -> TreeElementGroup:
@@ -578,7 +578,7 @@ class TreeShadowRoot(_PageScoped):
             return self.tree_element_group([self.tree_element(e) for e in elems])
         except Exception as e:
             logger.error(
-                f'[into_shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
+                f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
             )
             return self.tree_element_group([])
 
@@ -618,7 +618,7 @@ class TreeShadowRoot(_PageScoped):
             return self.tree_element(None)
         frame = self._host.owner_frame()
         if frame is None:
-            logger.warning('[into_shadow until] owner_frame is None')
+            logger.warning('[shadow until] owner_frame is None')
             return self.tree_element(None)
         try:
             frame.wait_for_function(
@@ -629,7 +629,7 @@ class TreeShadowRoot(_PageScoped):
             return self.into(selector)
         except Exception as e:
             logger.warning(
-                f'[into_shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
+                f'[shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
             return self.tree_element(None)
 
