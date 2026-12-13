@@ -93,7 +93,10 @@ class SqliteDb:
         self._conn = conn
 
     def create_table(self, name: str, schema: Mapping[str, str]) -> None:
-        '''schema（列名 → 型）でテーブルを作成する。既にあればエラー。'''
+        '''schema（列名 → SQL の型断片）でテーブルを作成する。既にあればエラー。
+
+        値は TEXT や TEXT UNIQUE のように列定義へそのまま埋める。列名だけをクォートする。
+        '''
         if not schema:
             raise ValueError('schema must not be empty')
         col_sql = ', '.join(f'{_quote_ident(col)} {typ}' for col, typ in schema.items())
@@ -175,12 +178,37 @@ def open_sqlite(path: str | Path) -> Iterator[SqliteDb]:
         yield SqliteDb(conn)
 
 
+def _read_rowids(path: Path, table: str) -> list[int]:
+    sql = f'SELECT rowid FROM {_quote_ident(table)} ORDER BY rowid'
+    with closing(_connect(path, mode='ro')) as conn:
+        return [rowid for (rowid,) in conn.execute(sql)]
+
+
+def _spans(rowids: Sequence[int], size: int) -> list[tuple[int, int]]:
+    '''昇順の全 rowid を size 件ずつに切り、(先頭, 末尾) にする。
+
+    リストがテーブル上の rowid を欠かさず昇順に並べたものなので、
+    BETWEEN 先頭 AND 末尾 はその塊の行だけになる。
+    欠番があっても、その間の rowid はテーブルに無い。
+    '''
+    return [(chunk[0], chunk[-1]) for chunk in batched(rowids, size)]
+
+
+def _auto_chunksize(n: int, workers: int) -> int:
+    '''省略時の chunksize。1タスク最大64行で、タスク数はワーカー数のおよそ4倍。'''
+    max_rows_per_task = 64
+    tasks_per_worker = 4
+    return max(1, min(max_rows_per_task, n // (workers * tasks_per_worker)))
+
+
 def _map_row_error(rowid: int, exc: Exception) -> str:
-    frames = [
-        f'{Path(frame.filename).name}:{frame.lineno} {frame.name}'
-        for frame in traceback.extract_tb(exc.__traceback__)
-        if frame.name != '_map_range'
-    ]
+    here = Path(__file__).name
+    frames: list[str] = []
+    for frame in traceback.extract_tb(exc.__traceback__):
+        name = Path(frame.filename).name
+        if name == here:
+            continue
+        frames.append(f'{name}:{frame.lineno} {frame.name}')
     message = f'rowid={rowid} {type(exc).__name__}: {exc}'
     if not frames:
         return message
@@ -198,6 +226,7 @@ def _map_range[T](
     errors: list[str] = []
     with closing(_connect(path, mode='ro')) as conn:
         cur = conn.execute(sql, bounds)
+        # 先頭の rowid は失敗ログ用。fn に渡す dict には入れない。
         cols = [d[0] for d in cur.description[1:]]
         for rowid, *values in cur:
             try:
@@ -205,11 +234,6 @@ def _map_range[T](
             except Exception as e:
                 errors.append(_map_row_error(rowid, e))
     return results, errors
-
-
-def _auto_chunksize(n: int, workers: int | None) -> int:
-    w = workers or os.cpu_count() or 4
-    return max(1, min(64, n // (w * 4)))
 
 
 def map_sqlite[T](
@@ -225,26 +249,27 @@ def map_sqlite[T](
     fn はモジュールのトップレベルに定義すること（子プロセスへ pickle で渡すため）。
     fn が例外を出した行は結果から除き、rowid 付きで親プロセスのログに残す。
     '''
+    # 子プロセスの作業ディレクトリに依存しないように絶対パスにする。
     path = Path(path).resolve()
-    quoted_table = _quote_ident(table)
     try:
-        with closing(_connect(path, mode='ro')) as conn:
-            cur = conn.execute(f'SELECT rowid FROM {quoted_table} ORDER BY rowid')
-            rowids = [rowid for (rowid,) in cur]
+        rowids = _read_rowids(path, table)
     except Exception as e:
         logger.error(f'[map_sqlite] {table} {type(e).__name__}: {e}')
         raise
     if not rowids:
         return []
-    cs = chunksize if chunksize is not None else _auto_chunksize(len(rowids), workers)
-    bounds = [(chunk[0], chunk[-1]) for chunk in batched(rowids, cs)]
+    n_workers = workers if workers is not None else (os.process_cpu_count() or 1)
+    size = chunksize if chunksize is not None else _auto_chunksize(len(rowids), n_workers)
+    spans = _spans(rowids, size)
     out: list[T] = []
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        parts = ex.map(partial(_map_range, path, table, fn), bounds)
+    # map は投入順に返す。spans が rowid 順なので、結果も rowid 順になる。
+    with ProcessPoolExecutor(max_workers=n_workers) as ex:
+        parts = ex.map(partial(_map_range, path, table, fn), spans)
         with tqdm(total=len(rowids), unit='row', desc=table, disable=None) as pbar:
             for results, errors in parts:
                 out.extend(results)
                 for msg in errors:
                     logger.error(f'[map_sqlite] {table} {msg}')
+                # 失敗行も進める。結果から除いてもバーが最後まで届く。
                 pbar.update(len(results) + len(errors))
     return out
