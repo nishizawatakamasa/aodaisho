@@ -447,6 +447,7 @@ class TreeElementGroup(_PageScoped):
 
     @property
     def seeking(self) -> TreeElementSeeker:
+        """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
         pairs: list[tuple[str, TreeElement]] = []
         for e in self._elems:
             if (t := e.text) and (t := _nfkc(t).strip()):
@@ -744,6 +745,7 @@ class TreeNodeGroup:
 
     @property
     def seeking(self) -> TreeNodeSeeker:
+        """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
         pairs: list[tuple[str, TreeNode]] = []
         for n in self._nodes:
             if (t := n.text) and (t := _nfkc(t).strip()):
