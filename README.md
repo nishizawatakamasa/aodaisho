@@ -190,31 +190,25 @@ with open_sqlite(db_path) as db:
             context_options={'viewport': {'width': 1920, 'height': 1080}},
             recycle=RecycleEvery(browser=300, context=100),
         ) as session:
-            prev_status = None
             for row in tqdm(scrape_targets):
-                request_url = row['url']
                 tree = tree_page(session.next_page())
+                request_url = row['url']
                 response = tree.goto(request_url)
+                status = response.status if response else None
                 nap(1, 2)
                 nap(4, 8, chance=0.15)
                 nap(20, 40, chance=0.02)
-                status = response.status if response else None
                 pages_table.upsert({
                     'saved_at': now_jst(),
                     'request_url': request_url,
-                    'final_url': tree.raw.url if response else None,
+                    'final_url': tree.raw.url if status else None,
                     'http_status': status,
-                    'html_zstd': zstd_compress(html) if status == 200 and (html := tree.content()) else None,
+                    'html_zstd': zstd_compress(html) if status == 200 and tree.into('dt') and (html := tree.content()) else None,
                     'list_price': row['list_price'],
                 }, on='request_url')
-
-                if status == 429:
-                    if prev_status == 429:
-                        logger.error('429 twice, abort')
-                        break
-                    logger.warning(f'429: {request_url!r}')
-                    nap(60, 90)
-                prev_status = status
+                if status in (403, 429, 503):
+                    logger.error(f'HTTP {status}, abort: {request_url!r}')
+                    break
 ```
 
 ### discover.py
