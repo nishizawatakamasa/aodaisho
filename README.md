@@ -18,8 +18,8 @@ DB_PATH = 'data/2026-10-18_030000.db'
 ### create_db.py
 
 ```python
-from aodaisho.kit import from_here
-from aodaisho.vault import create_sqlite, open_sqlite
+from aodaisho.utils import from_here
+from aodaisho.db import create_sqlite, open_sqlite
 
 from db_path import DB_PATH
 
@@ -44,7 +44,7 @@ with open_sqlite(here(DB_PATH)) as db:
 ### info_db.ipynb
 
 ```python
-from aodaisho.vault import open_sqlite
+from aodaisho.db import open_sqlite
 ```
 ```python
 with open_sqlite('data/2026-10-18_030000.db') as db:
@@ -62,10 +62,10 @@ from urllib.parse import urlencode
 
 from loguru import logger
 
-from aodaisho.tree import tree_page
-from aodaisho.live import RecycleEvery, open_patchright
-from aodaisho.kit import from_here, now_jst, nap, save_log
-from aodaisho.vault import open_sqlite
+from aodaisho.dom import tree_page
+from aodaisho.browser import RecycleEvery, open_patchright
+from aodaisho.utils import from_here, now_jst, nap, save_log
+from aodaisho.db import open_sqlite
 
 from db_path import DB_PATH
 
@@ -123,13 +123,13 @@ with (
 from loguru import logger
 from tqdm import tqdm
 
-from aodaisho.tree import tree_page
-from aodaisho.live import RecycleEvery, open_patchright
-from aodaisho.kit import from_here, now_jst, nap, save_log, zstd_compress
+from aodaisho.dom import tree_page
+from aodaisho.browser import RecycleEvery, open_patchright
+from aodaisho.utils import from_here, now_jst, nap, save_log, zstd_compress
 # from aodaisho.client import open_curl
-# from aodaisho.tree import tree_parser
-# from aodaisho.kit import parse_html
-from aodaisho.vault import open_sqlite
+# from aodaisho.dom import tree_parser
+# from aodaisho.utils import parse_html
+from aodaisho.db import open_sqlite
 
 from db_path import DB_PATH
 
@@ -243,9 +243,9 @@ from typing import Any
 
 import pyperclip
 
-from aodaisho.tree import tree_parser
-from aodaisho.kit import from_here, nfkc, parse_html, zstd_decompress
-from aodaisho.vault import map_sqlite
+from aodaisho.dom import tree_parser
+from aodaisho.utils import from_here, nfkc, parse_html, zstd_decompress
+from aodaisho.db import map_sqlite
 
 from db_path import DB_PATH
 
@@ -276,9 +276,9 @@ if __name__ == '__main__':
 import re
 from typing import Any
 
-from aodaisho.tree import tree_parser
-from aodaisho.kit import from_here, parse_html, write_parquet, save_log, zstd_decompress
-from aodaisho.vault import map_sqlite
+from aodaisho.dom import tree_parser
+from aodaisho.utils import from_here, parse_html, write_parquet, save_log, zstd_decompress
+from aodaisho.db import map_sqlite
 
 from db_path import DB_PATH
 
