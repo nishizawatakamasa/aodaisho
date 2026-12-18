@@ -47,55 +47,55 @@ def _page_url_for_log(page: Page) -> str:
         return '?'
 
 
-def tree_page(page: Page) -> TreePage:
-    return TreePage(page)
+def safe_page(page: Page) -> SafePage:
+    return SafePage(page)
 
 
-def tree_element(page: Page, elem: ElementHandle | None) -> TreeElement:
-    return TreeElement(page, elem)
+def safe_element(page: Page, elem: ElementHandle | None) -> SafeElement:
+    return SafeElement(page, elem)
 
 
-def tree_element_group(page: Page, elems: list[TreeElement]) -> TreeElementGroup:
-    return TreeElementGroup(page, elems)
+def safe_element_group(page: Page, elems: list[SafeElement]) -> SafeElementGroup:
+    return SafeElementGroup(page, elems)
 
 
-def tree_frame(page: Page, frame: Frame | None) -> TreeFrame:
-    return TreeFrame(page, frame)
+def safe_frame(page: Page, frame: Frame | None) -> SafeFrame:
+    return SafeFrame(page, frame)
 
 
-def tree_shadow_root(page: Page, host: ElementHandle | None) -> TreeShadowRoot:
-    return TreeShadowRoot(page, host)
+def safe_shadow_root(page: Page, host: ElementHandle | None) -> SafeShadowRoot:
+    return SafeShadowRoot(page, host)
 
 
 class _PageScoped:
     _page: Page
 
-    def tree_element(self, elem: ElementHandle | None) -> TreeElement:
-        return tree_element(self._page, elem)
+    def safe_element(self, elem: ElementHandle | None) -> SafeElement:
+        return safe_element(self._page, elem)
 
-    def tree_element_group(self, elems: list[TreeElement]) -> TreeElementGroup:
-        return tree_element_group(self._page, elems)
+    def safe_element_group(self, elems: list[SafeElement]) -> SafeElementGroup:
+        return safe_element_group(self._page, elems)
 
-    def tree_frame(self, frame: Frame | None) -> TreeFrame:
-        return tree_frame(self._page, frame)
+    def safe_frame(self, frame: Frame | None) -> SafeFrame:
+        return safe_frame(self._page, frame)
 
-    def tree_shadow_root(self, host: ElementHandle | None) -> TreeShadowRoot:
-        return tree_shadow_root(self._page, host)
-
-
-def tree_parser(parser: LexborHTMLParser | None) -> TreeParser:
-    return TreeParser(parser)
+    def safe_shadow_root(self, host: ElementHandle | None) -> SafeShadowRoot:
+        return safe_shadow_root(self._page, host)
 
 
-def tree_node(node: LexborNode | None) -> TreeNode:
-    return TreeNode(node)
+def safe_parser(parser: LexborHTMLParser | None) -> SafeParser:
+    return SafeParser(parser)
 
 
-def tree_node_group(nodes: list[TreeNode]) -> TreeNodeGroup:
-    return TreeNodeGroup(nodes)
+def safe_node(node: LexborNode | None) -> SafeNode:
+    return SafeNode(node)
 
 
-class TreePage(_PageScoped):
+def safe_node_group(nodes: list[SafeNode]) -> SafeNodeGroup:
+    return SafeNodeGroup(nodes)
+
+
+class SafePage(_PageScoped):
     def __init__(self, page: Page) -> None:
         self._page = page
 
@@ -103,33 +103,33 @@ class TreePage(_PageScoped):
     def raw(self) -> Page:
         return self._page
 
-    def into(self, selector: str) -> TreeElement:
+    def into(self, selector: str) -> SafeElement:
         try:
             elem = self._page.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element(None)
-        return self.tree_element(elem)
+            return self.safe_element(None)
+        return self.safe_element(elem)
 
-    def into_every(self, selector: str) -> TreeElementGroup:
+    def into_every(self, selector: str) -> SafeElementGroup:
         try:
             elems = self._page.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element_group([])
-        return self.tree_element_group([self.tree_element(e) for e in elems])
+            return self.safe_element_group([])
+        return self.safe_element_group([self.safe_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> TreeElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> SafeElement:
         try:
             elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.tree_element(elem)
+            return self.safe_element(elem)
         except Exception as e:
             logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
-            return self.tree_element(None)
+            return self.safe_element(None)
 
     def goto(
         self,
@@ -167,7 +167,7 @@ class TreePage(_PageScoped):
             return None
         new_page = self._page.context.new_page()
         try:
-            res = tree_page(new_page).goto(url)
+            res = safe_page(new_page).goto(url)
             if not res:
                 return None
             if res.ok:
@@ -183,7 +183,7 @@ class TreePage(_PageScoped):
             new_page.close()
 
 
-class TreeElement(_PageScoped):
+class SafeElement(_PageScoped):
     def __init__(self, page: Page, elem: ElementHandle | None) -> None:
         self._page = page
         self._elem = elem
@@ -195,47 +195,47 @@ class TreeElement(_PageScoped):
     def raw(self) -> ElementHandle | None:
         return self._elem
 
-    def into(self, selector: str) -> TreeElement:
+    def into(self, selector: str) -> SafeElement:
         if self._elem is None:
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             elem = self._elem.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element(None)
-        return self.tree_element(elem)
+            return self.safe_element(None)
+        return self.safe_element(elem)
 
-    def into_every(self, selector: str) -> TreeElementGroup:
+    def into_every(self, selector: str) -> SafeElementGroup:
         if self._elem is None:
-            return self.tree_element_group([])
+            return self.safe_element_group([])
         try:
             elems = self._elem.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element_group([])
-        return self.tree_element_group([self.tree_element(e) for e in elems])
+            return self.safe_element_group([])
+        return self.safe_element_group([self.safe_element(e) for e in elems])
 
     @property
-    def frame(self) -> TreeFrame:
+    def frame(self) -> SafeFrame:
         if self._elem is None:
-            return self.tree_frame(None)
+            return self.safe_frame(None)
         try:
-            return self.tree_frame(self._elem.content_frame())
+            return self.safe_frame(self._elem.content_frame())
         except Exception as e:
             logger.error(f'[frame] {type(e).__name__}: {e}')
-            return self.tree_frame(None)
+            return self.safe_frame(None)
 
     @property
-    def shadow(self) -> TreeShadowRoot:
-        return self.tree_shadow_root(self._elem)
+    def shadow(self) -> SafeShadowRoot:
+        return self.safe_shadow_root(self._elem)
 
-    def _walk_relative(self, selector: str, axis: str, label: str) -> TreeElement:
+    def _walk_relative(self, selector: str, axis: str, label: str) -> SafeElement:
         if self._elem is None:
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             elem = self._elem.evaluate_handle(
                 '''(el, args) => {
@@ -249,18 +249,18 @@ class TreeElement(_PageScoped):
                 }''',
                 [selector, axis],
             ).as_element()
-            return self.tree_element(elem)
+            return self.safe_element(elem)
         except Exception as e:
             logger.error(f'[{label}] {self._elem} {type(e).__name__}: {e}')
-            return self.tree_element(None)
+            return self.safe_element(None)
 
-    def after(self, selector: str) -> TreeElement:
+    def after(self, selector: str) -> SafeElement:
         return self._walk_relative(selector, _ELEMENT_NEXT, 'after')
 
-    def before(self, selector: str) -> TreeElement:
+    def before(self, selector: str) -> SafeElement:
         return self._walk_relative(selector, _ELEMENT_PREV, 'before')
 
-    def out(self, selector: str) -> TreeElement:
+    def out(self, selector: str) -> SafeElement:
         return self._walk_relative(selector, _ELEMENT_PARENT, 'out')
 
     @property
@@ -412,47 +412,47 @@ class TreeElement(_PageScoped):
                 self._isolate_remove(isolate_attr, style_id)
 
 
-class TreeElementGroup(_PageScoped):
-    def __init__(self, page: Page, elems: list[TreeElement]) -> None:
+class SafeElementGroup(_PageScoped):
+    def __init__(self, page: Page, elems: list[SafeElement]) -> None:
         self._page = page
         self._elems = elems
 
-    def __iter__(self) -> Iterator[TreeElement]:
+    def __iter__(self) -> Iterator[SafeElement]:
         return iter(self._elems)
 
     def __len__(self) -> int:
         return len(self._elems)
 
-    def __getitem__(self, key: int | slice) -> TreeElement | TreeElementGroup:
+    def __getitem__(self, key: int | slice) -> SafeElement | SafeElementGroup:
         if isinstance(key, slice):
-            return TreeElementGroup(self._page, self._elems[key])
+            return SafeElementGroup(self._page, self._elems[key])
         n = len(self._elems)
         if isinstance(key, int) and (key >= n or key < -n):
-            return self.tree_element(None)
+            return self.safe_element(None)
         return self._elems[key]
 
-    def __add__(self, other: TreeElementGroup) -> TreeElementGroup:
-        if not isinstance(other, TreeElementGroup):
+    def __add__(self, other: SafeElementGroup) -> SafeElementGroup:
+        if not isinstance(other, SafeElementGroup):
             raise TypeError(
-                'TreeElementGroup 同士のみ + で結合できます '
+                'SafeElementGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
         if self._page is not other._page:
-            raise ValueError('異なる Page に紐づいた TreeElementGroup は結合できません')
-        return TreeElementGroup(self._page, self._elems + other._elems)
+            raise ValueError('異なる Page に紐づいた SafeElementGroup は結合できません')
+        return SafeElementGroup(self._page, self._elems + other._elems)
 
     @property
-    def raw(self) -> list[TreeElement]:
+    def raw(self) -> list[SafeElement]:
         return self._elems
 
     @property
-    def seeking(self) -> TreeElementSeeker:
+    def seeking(self) -> SafeElementSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, TreeElement]] = []
+        pairs: list[tuple[str, SafeElement]] = []
         for e in self._elems:
             if (t := e.text) and (t := _nfkc(t).strip()):
                 pairs.append((t, e))
-        return TreeElementSeeker(self._page, pairs)
+        return SafeElementSeeker(self._page, pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -470,12 +470,12 @@ class TreeElementGroup(_PageScoped):
         return _collect_str(self._elems, lambda e: e.src)
 
 
-class TreeElementSeeker(_PageScoped):
-    def __init__(self, page: Page, pairs: list[tuple[str, TreeElement]]) -> None:
+class SafeElementSeeker(_PageScoped):
+    def __init__(self, page: Page, pairs: list[tuple[str, SafeElement]]) -> None:
         self._page = page
         self._pairs = pairs
 
-    def one(self, pattern: str) -> TreeElement:
+    def one(self, pattern: str) -> SafeElement:
         try:
             prog = re.compile(pattern)
             for text, e in self._pairs:
@@ -483,19 +483,19 @@ class TreeElementSeeker(_PageScoped):
                     return e
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return self.tree_element(None)
+        return self.safe_element(None)
 
-    def all(self, pattern: str) -> TreeElementGroup:
+    def all(self, pattern: str) -> SafeElementGroup:
         try:
             prog = re.compile(pattern)
             filtered = [e for text, e in self._pairs if prog.search(text)]
-            return self.tree_element_group(filtered)
+            return self.safe_element_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return self.tree_element_group([])
+            return self.safe_element_group([])
 
 
-class TreeFrame(_PageScoped):
+class SafeFrame(_PageScoped):
     def __init__(self, page: Page, frame: Frame | None) -> None:
         self._page = page
         self._frame = frame
@@ -507,44 +507,44 @@ class TreeFrame(_PageScoped):
     def raw(self) -> Frame | None:
         return self._frame
 
-    def into(self, selector: str) -> TreeElement:
+    def into(self, selector: str) -> SafeElement:
         if self._frame is None:
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             elem = self._frame.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element(None)
-        return self.tree_element(elem)
+            return self.safe_element(None)
+        return self.safe_element(elem)
 
-    def into_every(self, selector: str) -> TreeElementGroup:
+    def into_every(self, selector: str) -> SafeElementGroup:
         if self._frame is None:
-            return self.tree_element_group([])
+            return self.safe_element_group([])
         try:
             elems = self._frame.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element_group([])
-        return self.tree_element_group([self.tree_element(e) for e in elems])
+            return self.safe_element_group([])
+        return self.safe_element_group([self.safe_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> TreeElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> SafeElement:
         if self._frame is None:
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             elem = self._frame.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.tree_element(elem)
+            return self.safe_element(elem)
         except Exception as e:
             logger.warning(
                 f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element(None)
+            return self.safe_element(None)
 
 
-class TreeShadowRoot(_PageScoped):
+class SafeShadowRoot(_PageScoped):
     def __init__(self, page: Page, host: ElementHandle | None) -> None:
         self._page = page
         self._host = host
@@ -558,18 +558,18 @@ class TreeShadowRoot(_PageScoped):
             logger.error(f'[shadow] {type(e).__name__}: {e}')
             return False
 
-    def into(self, selector: str) -> TreeElement:
+    def into(self, selector: str) -> SafeElement:
         if not self:
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             elem = self._host.evaluate_handle(
                 '(el, sel) => el.shadowRoot?.querySelector(sel) ?? null',
                 selector,
             ).as_element()
-            return self.tree_element(elem)
+            return self.safe_element(elem)
         except Exception as e:
             logger.error(f'[shadow into] {type(e).__name__}: {e} | selector={selector!r}')
-            return self.tree_element(None)
+            return self.safe_element(None)
 
     def _shadow_matches(self, selector: str) -> list[ElementHandle]:
         array_handle = self._host.evaluate_handle(
@@ -598,29 +598,29 @@ class TreeShadowRoot(_PageScoped):
             for handle in props.values():
                 handle.dispose()
 
-    def into_every(self, selector: str) -> TreeElementGroup:
+    def into_every(self, selector: str) -> SafeElementGroup:
         if not self:
-            return self.tree_element_group([])
+            return self.safe_element_group([])
         try:
             elems = self._shadow_matches(selector)
-            return self.tree_element_group([self.tree_element(e) for e in elems])
+            return self.safe_element_group([self.safe_element(e) for e in elems])
         except Exception as e:
             logger.error(
                 f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
             )
-            return self.tree_element_group([])
+            return self.safe_element_group([])
 
-    def until(self, selector: str, timeout: int = 15000) -> TreeElement:
+    def until(self, selector: str, timeout: int = 15000) -> SafeElement:
         '''
         wait_for_selector は shadow root を同じようには扱えない。
         代わりに wait_for_function を使う（state='attached' 相当に固定）。
         '''
         if not self:
-            return self.tree_element(None)
+            return self.safe_element(None)
         frame = self._host.owner_frame()
         if frame is None:
             logger.warning('[shadow until] owner_frame is None')
-            return self.tree_element(None)
+            return self.safe_element(None)
         try:
             frame.wait_for_function(
                 '([el, sel]) => Boolean(el.shadowRoot?.querySelector(sel))',
@@ -632,10 +632,10 @@ class TreeShadowRoot(_PageScoped):
             logger.warning(
                 f'[shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.tree_element(None)
+            return self.safe_element(None)
 
 
-class TreeParser:
+class SafeParser:
     def __init__(self, parser: LexborHTMLParser | None) -> None:
         self._parser = parser
 
@@ -646,20 +646,20 @@ class TreeParser:
     def raw(self) -> LexborHTMLParser | None:
         return self._parser
 
-    def into(self, selector: str) -> TreeNode:
+    def into(self, selector: str) -> SafeNode:
         if self._parser is None:
-            return tree_node(None)
+            return safe_node(None)
         node = self._parser.css_first(selector)
-        return tree_node(node)
+        return safe_node(node)
 
-    def into_every(self, selector: str) -> TreeNodeGroup:
+    def into_every(self, selector: str) -> SafeNodeGroup:
         if self._parser is None:
-            return tree_node_group([])
+            return safe_node_group([])
         nodes = self._parser.css(selector)
-        return tree_node_group([tree_node(n) for n in nodes])
+        return safe_node_group([safe_node(n) for n in nodes])
 
 
-class TreeNode:
+class SafeNode:
     def __init__(self, node: LexborNode | None) -> None:
         self._node = node
 
@@ -670,35 +670,35 @@ class TreeNode:
     def raw(self) -> LexborNode | None:
         return self._node
 
-    def into(self, selector: str) -> TreeNode:
+    def into(self, selector: str) -> SafeNode:
         if self._node is None:
-            return tree_node(None)
+            return safe_node(None)
         node = self._node.css_first(selector)
-        return tree_node(node)
+        return safe_node(node)
 
-    def into_every(self, selector: str) -> TreeNodeGroup:
+    def into_every(self, selector: str) -> SafeNodeGroup:
         if self._node is None:
-            return tree_node_group([])
+            return safe_node_group([])
         nodes = self._node.css(selector)
-        return tree_node_group([tree_node(n) for n in nodes])
+        return safe_node_group([safe_node(n) for n in nodes])
 
-    def _walk_relative(self, selector: str, axis: str) -> TreeNode:
+    def _walk_relative(self, selector: str, axis: str) -> SafeNode:
         if self._node is None:
-            return tree_node(None)
+            return safe_node(None)
         cur = getattr(self._node, axis)
         while cur is not None:
             if cur.is_element_node and cur.css_matches(selector):
-                return tree_node(cur)
+                return safe_node(cur)
             cur = getattr(cur, axis)
-        return tree_node(None)
+        return safe_node(None)
 
-    def after(self, selector: str) -> TreeNode:
+    def after(self, selector: str) -> SafeNode:
         return self._walk_relative(selector, _NODE_NEXT)
 
-    def before(self, selector: str) -> TreeNode:
+    def before(self, selector: str) -> SafeNode:
         return self._walk_relative(selector, _NODE_PREV)
 
-    def out(self, selector: str) -> TreeNode:
+    def out(self, selector: str) -> SafeNode:
         return self._walk_relative(selector, _NODE_PARENT)
 
     @property
@@ -713,44 +713,44 @@ class TreeNode:
         return attr if (attr := self._node.attributes.get(attr_name)) else None
 
 
-class TreeNodeGroup:
-    def __init__(self, nodes: list[TreeNode]) -> None:
+class SafeNodeGroup:
+    def __init__(self, nodes: list[SafeNode]) -> None:
         self._nodes = nodes
 
-    def __iter__(self) -> Iterator[TreeNode]:
+    def __iter__(self) -> Iterator[SafeNode]:
         return iter(self._nodes)
 
     def __len__(self) -> int:
         return len(self._nodes)
 
-    def __getitem__(self, key: int | slice) -> TreeNode | TreeNodeGroup:
+    def __getitem__(self, key: int | slice) -> SafeNode | SafeNodeGroup:
         if isinstance(key, slice):
-            return TreeNodeGroup(self._nodes[key])
+            return SafeNodeGroup(self._nodes[key])
         n = len(self._nodes)
         if isinstance(key, int) and (key >= n or key < -n):
-            return tree_node(None)
+            return safe_node(None)
         return self._nodes[key]
 
-    def __add__(self, other: TreeNodeGroup) -> TreeNodeGroup:
-        if not isinstance(other, TreeNodeGroup):
+    def __add__(self, other: SafeNodeGroup) -> SafeNodeGroup:
+        if not isinstance(other, SafeNodeGroup):
             raise TypeError(
-                'TreeNodeGroup 同士のみ + で結合できます '
+                'SafeNodeGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
-        return TreeNodeGroup(self._nodes + other._nodes)
+        return SafeNodeGroup(self._nodes + other._nodes)
 
     @property
-    def raw(self) -> list[TreeNode]:
+    def raw(self) -> list[SafeNode]:
         return self._nodes
 
     @property
-    def seeking(self) -> TreeNodeSeeker:
+    def seeking(self) -> SafeNodeSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, TreeNode]] = []
+        pairs: list[tuple[str, SafeNode]] = []
         for n in self._nodes:
             if (t := n.text) and (t := _nfkc(t).strip()):
                 pairs.append((t, n))
-        return TreeNodeSeeker(pairs)
+        return SafeNodeSeeker(pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -760,11 +760,11 @@ class TreeNodeGroup:
         return _collect_str(self._nodes, lambda n: n.attr(attr_name))
 
 
-class TreeNodeSeeker:
-    def __init__(self, pairs: list[tuple[str, TreeNode]]) -> None:
+class SafeNodeSeeker:
+    def __init__(self, pairs: list[tuple[str, SafeNode]]) -> None:
         self._pairs = pairs
 
-    def one(self, pattern: str) -> TreeNode:
+    def one(self, pattern: str) -> SafeNode:
         try:
             prog = re.compile(pattern)
             for text, n in self._pairs:
@@ -772,13 +772,13 @@ class TreeNodeSeeker:
                     return n
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return tree_node(None)
+        return safe_node(None)
 
-    def all(self, pattern: str) -> TreeNodeGroup:
+    def all(self, pattern: str) -> SafeNodeGroup:
         try:
             prog = re.compile(pattern)
             filtered = [n for text, n in self._pairs if prog.search(text)]
-            return tree_node_group(filtered)
+            return safe_node_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return tree_node_group([])
+            return safe_node_group([])

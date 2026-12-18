@@ -62,7 +62,7 @@ from urllib.parse import urlencode
 
 from loguru import logger
 
-from aodaisho.dom import tree_page
+from aodaisho.dom import safe_page
 from aodaisho.browser import RecycleEvery, open_patchright
 from aodaisho.utils import from_here, now_jst, nap, save_log
 from aodaisho.db import open_sqlite
@@ -83,16 +83,16 @@ with (
 ):
     urls_table = db.table('urls')
 
-    tree = tree_page(session.next_page())
-    tree.goto('https://home.katitas.jp/buyers_search')
-    prefecture_urls = tree.into_every('div ul li a[href^="https://home.katitas.jp/buyers_search/area"]').urls
+    page = safe_page(session.next_page())
+    page.goto('https://home.katitas.jp/buyers_search')
+    prefecture_urls = page.into_every('div ul li a[href^="https://home.katitas.jp/buyers_search/area"]').urls
 
     n = len(prefecture_urls)
     for i, prefecture_url in enumerate(prefecture_urls, 1):
         print(f'prefecture_url {i}/{n}')
         for page_num in range(1, 200):
-            tree = tree_page(session.next_page())
-            response = tree.goto(f'{prefecture_url}?{urlencode({"page": page_num})}')
+            page = safe_page(session.next_page())
+            response = page.goto(f'{prefecture_url}?{urlencode({"page": page_num})}')
             nap(1, 2)
             nap(4, 8, chance=0.15)
             nap(20, 40, chance=0.02)
@@ -102,9 +102,9 @@ with (
             if response.status != 200:
                 logger.warning(f'HTTP {response.status}: {response.url!r}')
                 continue
-            if tree.into_every('main div').seeking.one('現在掲載中の物件はありません'):
+            if page.into_every('main div').seeking.one('現在掲載中の物件はありません'):
                 break
-            bukken_cards = tree.into_every('ul li a[href^="https://katitas.jp/buyers_search/property/"]:has(p)')
+            bukken_cards = page.into_every('ul li a[href^="https://katitas.jp/buyers_search/property/"]:has(p)')
             if not bukken_cards:
                 logger.warning(f'no listings: {prefecture_url!r} page={page_num}')
             for bukken_card in bukken_cards:
@@ -123,11 +123,11 @@ with (
 from loguru import logger
 from tqdm import tqdm
 
-from aodaisho.dom import tree_page
+from aodaisho.dom import safe_page
 from aodaisho.browser import RecycleEvery, open_patchright
 from aodaisho.utils import from_here, now_jst, nap, save_log, zstd_compress
 # from aodaisho.client import open_curl
-# from aodaisho.dom import tree_parser
+# from aodaisho.dom import safe_parser
 # from aodaisho.utils import parse_html
 from aodaisho.db import open_sqlite
 
@@ -194,9 +194,9 @@ with open_sqlite(db_path) as db:
             recycle=RecycleEvery(browser=300, context=100),
         ) as session:
             for row in tqdm(scrape_targets):
-                tree = tree_page(session.next_page())
+                page = safe_page(session.next_page())
                 request_url = row['url']
-                response = tree.goto(request_url)
+                response = page.goto(request_url)
                 status = response.status if response else None
                 nap(1, 2)
                 nap(4, 8, chance=0.15)
@@ -204,9 +204,9 @@ with open_sqlite(db_path) as db:
                 pages_table.upsert({
                     'saved_at': now_jst(),
                     'request_url': request_url,
-                    'final_url': tree.raw.url if status else None,
+                    'final_url': page.raw.url if status else None,
                     'http_status': status,
-                    'html_zstd': zstd_compress(html) if status == 200 and tree.into('dt') and (html := tree.content()) else None,
+                    'html_zstd': zstd_compress(html) if status == 200 and page.into('dt') and (html := page.content()) else None,
                     'list_price': row['list_price'],
                 }, on='request_url')
                 if status in (403, 429, 503):
@@ -219,7 +219,7 @@ with open_sqlite(db_path) as db:
                 # response = session.get(request_url)
                 # status = response.status_code if response else None
                 # raw = response.content if response else None
-                # tree = tree_parser(parse_html(raw) if raw else None)
+                # doc = safe_parser(parse_html(raw) if raw else None)
                 # nap(1, 2)
                 # nap(4, 8, chance=0.15)
                 # nap(20, 40, chance=0.02)
@@ -228,7 +228,7 @@ with open_sqlite(db_path) as db:
                     # 'request_url': request_url,
                     # 'final_url': response.url if status else None,
                     # 'http_status': status,
-                    # 'html_zstd': zstd_compress(raw) if status == 200 and tree.into('dt') and raw else None,
+                    # 'html_zstd': zstd_compress(raw) if status == 200 and doc.into('dt') and raw else None,
                     # 'list_price': row['list_price'],
                 # }, on='request_url')
                 # if status in (403, 429, 503):
@@ -243,7 +243,7 @@ from typing import Any
 
 import pyperclip
 
-from aodaisho.dom import tree_parser
+from aodaisho.dom import safe_parser
 from aodaisho.utils import from_here, nfkc, parse_html, zstd_decompress
 from aodaisho.db import map_sqlite
 
@@ -260,9 +260,9 @@ def main() -> None:
 
 def labels_in_row(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    tree = tree_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    doc = safe_parser(parse_html(zstd_decompress(blob)) if blob else None)
     return {
-        'labels': [s for t in tree.into_every('dt').texts if (s := nfkc(t).strip())],
+        'labels': [s for t in doc.into_every('dt').texts if (s := nfkc(t).strip())],
     }
 
 
@@ -276,7 +276,7 @@ if __name__ == '__main__':
 import re
 from typing import Any
 
-from aodaisho.dom import tree_parser
+from aodaisho.dom import safe_parser
 from aodaisho.utils import from_here, parse_html, write_parquet, save_log, zstd_decompress
 from aodaisho.db import map_sqlite
 
@@ -293,9 +293,9 @@ def main() -> None:
 
 def extract(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    tree = tree_parser(parse_html(zstd_decompress(blob)) if blob else None)
-    p_seeker = tree.into_every('div > p').seeking
-    dt_seeker = tree.into_every('dt').seeking
+    doc = safe_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    p_seeker = doc.into_every('div > p').seeking
+    dt_seeker = doc.into_every('dt').seeking
 
     def dd_text(pattern: str) -> str | None:
         return dt_seeker.one(re.escape(pattern)).after('dd').text
@@ -353,9 +353,9 @@ def extract(row: dict[str, Any]) -> dict:
         'final_url': row['final_url'],
         'goto_status': row['http_status'],
         '取り扱い店舗': p_seeker.one('取り扱い店舗').after('p').text,
-        'スタッフからのコメント': tree.into('.js-staff_comment').text,
+        'スタッフからのコメント': doc.into('.js-staff_comment').text,
         '物件の魅力': p_seeker.one('物件の魅力').after('p').text,
-        'img_desc': '\n'.join(tree.into_every('p.text-left').seeking.one(r'画像を(?:クリック|タップ)すると拡大画像がご覧に').after('ul').into_every('li').texts),
+        'img_desc': '\n'.join(doc.into_every('p.text-left').seeking.one(r'画像を(?:クリック|タップ)すると拡大画像がご覧に').after('ul').into_every('li').texts),
     } | {dt_text: dd_text(dt_text) for dt_text in dt_texts}
 
 if __name__ == '__main__':
