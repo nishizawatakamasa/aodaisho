@@ -18,6 +18,7 @@ dependencies = [
     "pandas>=2.2.2",
     "pyarrow>=25",
     "camoufox>=0.4",
+    "curl-cffi>=0.15",
     "loguru>=0.7",
     "tqdm>=4.66",
     "zstandard>=0.23",

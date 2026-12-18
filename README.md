@@ -126,6 +126,9 @@ from tqdm import tqdm
 from aodaisho.tree import tree_page
 from aodaisho.live import RecycleEvery, open_patchright
 from aodaisho.kit import from_here, now_jst, nap, save_log, zstd_compress
+# from aodaisho.client import open_curl
+# from aodaisho.tree import tree_parser
+# from aodaisho.kit import parse_html
 from aodaisho.vault import open_sqlite
 
 from db_path import DB_PATH
@@ -209,6 +212,28 @@ with open_sqlite(db_path) as db:
                 if status in (403, 429, 503):
                     logger.error(f'HTTP {status}, abort: {request_url!r}')
                     break
+        # ブラウザを使わないときは上の with をコメントアウトし、こちらを使う
+        # with open_curl(impersonate='chrome', recycle=100) as session:
+            # for row in tqdm(scrape_targets):
+                # request_url = row['url']
+                # response = session.get(request_url)
+                # status = response.status_code if response else None
+                # raw = response.content if response else None
+                # tree = tree_parser(parse_html(raw) if raw else None)
+                # nap(1, 2)
+                # nap(4, 8, chance=0.15)
+                # nap(20, 40, chance=0.02)
+                # pages_table.upsert({
+                    # 'saved_at': now_jst(),
+                    # 'request_url': request_url,
+                    # 'final_url': response.url if status else None,
+                    # 'http_status': status,
+                    # 'html_zstd': zstd_compress(raw) if status == 200 and tree.into('dt') and raw else None,
+                    # 'list_price': row['list_price'],
+                # }, on='request_url')
+                # if status in (403, 429, 503):
+                    # logger.error(f'HTTP {status}, abort: {request_url!r}')
+                    # break
 ```
 
 ### discover.py
