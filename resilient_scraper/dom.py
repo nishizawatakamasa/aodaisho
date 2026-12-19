@@ -385,8 +385,8 @@ class SafeElement(_PageScoped):
         *,
         isolate: bool = False,
         isolate_scope: str = 'body',
-        isolate_attr: str = 'data-aodaisho-screenshot-root',
-        isolate_style_id: str = 'aodaisho-screenshot-isolate',
+        isolate_attr: str = 'data-resilient-scraper-screenshot-root',
+        isolate_style_id: str = 'resilient-scraper-screenshot-isolate',
     ) -> bool:
         if self._elem is None:
             logger.warning('[screenshot] element is None')

@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "aodaisho"
+name = "resilient-scraper"
 version = "0.1.0"
 description = "自分用・非汎用"
 readme = "README.md"
