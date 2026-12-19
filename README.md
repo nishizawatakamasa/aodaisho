@@ -62,8 +62,7 @@ from urllib.parse import urlencode
 
 from loguru import logger
 
-from resilient_scraper.dom import safe_page
-from resilient_scraper.browser import RecycleEvery, open_patchright
+from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
 from resilient_scraper.utils import from_here, now_jst, nap, save_log
 from resilient_scraper.db import open_sqlite
 
@@ -83,7 +82,7 @@ with (
 ):
     urls_table = db.table('urls')
 
-    page = safe_page(session.next_page())
+    page = resilient_page(session.next_page())
     page.goto('https://home.katitas.jp/buyers_search')
     prefecture_urls = page.into_every('div ul li a[href^="https://home.katitas.jp/buyers_search/area"]').urls
 
@@ -91,7 +90,7 @@ with (
     for i, prefecture_url in enumerate(prefecture_urls, 1):
         print(f'prefecture_url {i}/{n}')
         for page_num in range(1, 200):
-            page = safe_page(session.next_page())
+            page = resilient_page(session.next_page())
             response = page.goto(f'{prefecture_url}?{urlencode({"page": page_num})}')
             nap(1, 2)
             nap(4, 8, chance=0.15)
@@ -123,12 +122,10 @@ with (
 from loguru import logger
 from tqdm import tqdm
 
-from resilient_scraper.dom import safe_page
-from resilient_scraper.browser import RecycleEvery, open_patchright
+from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
 from resilient_scraper.utils import from_here, now_jst, nap, save_log, zstd_compress
-# from resilient_scraper.client import open_curl
-# from resilient_scraper.dom import safe_parser
-# from resilient_scraper.utils import parse_html
+# from resilient_scraper.resilient_curl_cffi import open_curl
+# from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
 from resilient_scraper.db import open_sqlite
 
 from db_path import DB_PATH
@@ -194,7 +191,7 @@ with open_sqlite(db_path) as db:
             recycle=RecycleEvery(browser=300, context=100),
         ) as session:
             for row in tqdm(scrape_targets):
-                page = safe_page(session.next_page())
+                page = resilient_page(session.next_page())
                 request_url = row['url']
                 response = page.goto(request_url)
                 status = response.status if response else None
@@ -219,7 +216,7 @@ with open_sqlite(db_path) as db:
                 # response = session.get(request_url)
                 # status = response.status_code if response else None
                 # raw = response.content if response else None
-                # doc = safe_parser(parse_html(raw) if raw else None)
+                # doc = resilient_parser(parse_html(raw) if raw else None)
                 # nap(1, 2)
                 # nap(4, 8, chance=0.15)
                 # nap(20, 40, chance=0.02)
@@ -243,8 +240,8 @@ from typing import Any
 
 import pyperclip
 
-from resilient_scraper.dom import safe_parser
-from resilient_scraper.utils import from_here, nfkc, parse_html, zstd_decompress
+from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
+from resilient_scraper.utils import from_here, nfkc, zstd_decompress
 from resilient_scraper.db import map_sqlite
 
 from db_path import DB_PATH
@@ -260,7 +257,7 @@ def main() -> None:
 
 def labels_in_row(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    doc = safe_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    doc = resilient_parser(parse_html(zstd_decompress(blob)) if blob else None)
     return {
         'labels': [s for t in doc.into_every('dt').texts if (s := nfkc(t).strip())],
     }
@@ -276,8 +273,8 @@ if __name__ == '__main__':
 import re
 from typing import Any
 
-from resilient_scraper.dom import safe_parser
-from resilient_scraper.utils import from_here, parse_html, write_parquet, save_log, zstd_decompress
+from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
+from resilient_scraper.utils import from_here, write_parquet, save_log, zstd_decompress
 from resilient_scraper.db import map_sqlite
 
 from db_path import DB_PATH
@@ -293,7 +290,7 @@ def main() -> None:
 
 def extract(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    doc = safe_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    doc = resilient_parser(parse_html(zstd_decompress(blob)) if blob else None)
     p_seeker = doc.into_every('div > p').seeking
     dt_seeker = doc.into_every('dt').seeking
 

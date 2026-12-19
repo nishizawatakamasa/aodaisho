@@ -327,43 +327,43 @@ def _page_url_for_log(page: Page) -> str:
         return '?'
 
 
-def safe_page(page: Page) -> SafePage:
-    return SafePage(page)
+def resilient_page(page: Page) -> ResilientPage:
+    return ResilientPage(page)
 
 
-def safe_element(page: Page, elem: ElementHandle | None) -> SafeElement:
-    return SafeElement(page, elem)
+def resilient_element(page: Page, elem: ElementHandle | None) -> ResilientElement:
+    return ResilientElement(page, elem)
 
 
-def safe_element_group(page: Page, elems: list[SafeElement]) -> SafeElementGroup:
-    return SafeElementGroup(page, elems)
+def resilient_element_group(page: Page, elems: list[ResilientElement]) -> ResilientElementGroup:
+    return ResilientElementGroup(page, elems)
 
 
-def safe_frame(page: Page, frame: Frame | None) -> SafeFrame:
-    return SafeFrame(page, frame)
+def resilient_frame(page: Page, frame: Frame | None) -> ResilientFrame:
+    return ResilientFrame(page, frame)
 
 
-def safe_shadow_root(page: Page, host: ElementHandle | None) -> SafeShadowRoot:
-    return SafeShadowRoot(page, host)
+def resilient_shadow_root(page: Page, host: ElementHandle | None) -> ResilientShadowRoot:
+    return ResilientShadowRoot(page, host)
 
 
 class _PageScoped:
     _page: Page
 
-    def safe_element(self, elem: ElementHandle | None) -> SafeElement:
-        return safe_element(self._page, elem)
+    def resilient_element(self, elem: ElementHandle | None) -> ResilientElement:
+        return resilient_element(self._page, elem)
 
-    def safe_element_group(self, elems: list[SafeElement]) -> SafeElementGroup:
-        return safe_element_group(self._page, elems)
+    def resilient_element_group(self, elems: list[ResilientElement]) -> ResilientElementGroup:
+        return resilient_element_group(self._page, elems)
 
-    def safe_frame(self, frame: Frame | None) -> SafeFrame:
-        return safe_frame(self._page, frame)
+    def resilient_frame(self, frame: Frame | None) -> ResilientFrame:
+        return resilient_frame(self._page, frame)
 
-    def safe_shadow_root(self, host: ElementHandle | None) -> SafeShadowRoot:
-        return safe_shadow_root(self._page, host)
+    def resilient_shadow_root(self, host: ElementHandle | None) -> ResilientShadowRoot:
+        return resilient_shadow_root(self._page, host)
 
 
-class SafePage(_PageScoped):
+class ResilientPage(_PageScoped):
     def __init__(self, page: Page) -> None:
         self._page = page
 
@@ -371,33 +371,33 @@ class SafePage(_PageScoped):
     def raw(self) -> Page:
         return self._page
 
-    def into(self, selector: str) -> SafeElement:
+    def into(self, selector: str) -> ResilientElement:
         try:
             elem = self._page.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element(None)
-        return self.safe_element(elem)
+            return self.resilient_element(None)
+        return self.resilient_element(elem)
 
-    def into_every(self, selector: str) -> SafeElementGroup:
+    def into_every(self, selector: str) -> ResilientElementGroup:
         try:
             elems = self._page.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element_group([])
-        return self.safe_element_group([self.safe_element(e) for e in elems])
+            return self.resilient_element_group([])
+        return self.resilient_element_group([self.resilient_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> SafeElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> ResilientElement:
         try:
             elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.safe_element(elem)
+            return self.resilient_element(elem)
         except Exception as e:
             logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
-            return self.safe_element(None)
+            return self.resilient_element(None)
 
     def goto(
         self,
@@ -435,7 +435,7 @@ class SafePage(_PageScoped):
             return None
         new_page = self._page.context.new_page()
         try:
-            res = safe_page(new_page).goto(url)
+            res = resilient_page(new_page).goto(url)
             if not res:
                 return None
             if res.ok:
@@ -451,7 +451,7 @@ class SafePage(_PageScoped):
             new_page.close()
 
 
-class SafeElement(_PageScoped):
+class ResilientElement(_PageScoped):
     def __init__(self, page: Page, elem: ElementHandle | None) -> None:
         self._page = page
         self._elem = elem
@@ -463,47 +463,47 @@ class SafeElement(_PageScoped):
     def raw(self) -> ElementHandle | None:
         return self._elem
 
-    def into(self, selector: str) -> SafeElement:
+    def into(self, selector: str) -> ResilientElement:
         if self._elem is None:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             elem = self._elem.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element(None)
-        return self.safe_element(elem)
+            return self.resilient_element(None)
+        return self.resilient_element(elem)
 
-    def into_every(self, selector: str) -> SafeElementGroup:
+    def into_every(self, selector: str) -> ResilientElementGroup:
         if self._elem is None:
-            return self.safe_element_group([])
+            return self.resilient_element_group([])
         try:
             elems = self._elem.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element_group([])
-        return self.safe_element_group([self.safe_element(e) for e in elems])
+            return self.resilient_element_group([])
+        return self.resilient_element_group([self.resilient_element(e) for e in elems])
 
     @property
-    def frame(self) -> SafeFrame:
+    def frame(self) -> ResilientFrame:
         if self._elem is None:
-            return self.safe_frame(None)
+            return self.resilient_frame(None)
         try:
-            return self.safe_frame(self._elem.content_frame())
+            return self.resilient_frame(self._elem.content_frame())
         except Exception as e:
             logger.error(f'[frame] {type(e).__name__}: {e}')
-            return self.safe_frame(None)
+            return self.resilient_frame(None)
 
     @property
-    def shadow(self) -> SafeShadowRoot:
-        return self.safe_shadow_root(self._elem)
+    def shadow(self) -> ResilientShadowRoot:
+        return self.resilient_shadow_root(self._elem)
 
-    def _walk_relative(self, selector: str, axis: str, label: str) -> SafeElement:
+    def _walk_relative(self, selector: str, axis: str, label: str) -> ResilientElement:
         if self._elem is None:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             elem = self._elem.evaluate_handle(
                 '''(el, args) => {
@@ -517,18 +517,18 @@ class SafeElement(_PageScoped):
                 }''',
                 [selector, axis],
             ).as_element()
-            return self.safe_element(elem)
+            return self.resilient_element(elem)
         except Exception as e:
             logger.error(f'[{label}] {self._elem} {type(e).__name__}: {e}')
-            return self.safe_element(None)
+            return self.resilient_element(None)
 
-    def after(self, selector: str) -> SafeElement:
+    def after(self, selector: str) -> ResilientElement:
         return self._walk_relative(selector, _ELEMENT_NEXT, 'after')
 
-    def before(self, selector: str) -> SafeElement:
+    def before(self, selector: str) -> ResilientElement:
         return self._walk_relative(selector, _ELEMENT_PREV, 'before')
 
-    def out(self, selector: str) -> SafeElement:
+    def out(self, selector: str) -> ResilientElement:
         return self._walk_relative(selector, _ELEMENT_PARENT, 'out')
 
     @property
@@ -680,47 +680,47 @@ class SafeElement(_PageScoped):
                 self._isolate_remove(isolate_attr, style_id)
 
 
-class SafeElementGroup(_PageScoped):
-    def __init__(self, page: Page, elems: list[SafeElement]) -> None:
+class ResilientElementGroup(_PageScoped):
+    def __init__(self, page: Page, elems: list[ResilientElement]) -> None:
         self._page = page
         self._elems = elems
 
-    def __iter__(self) -> Iterator[SafeElement]:
+    def __iter__(self) -> Iterator[ResilientElement]:
         return iter(self._elems)
 
     def __len__(self) -> int:
         return len(self._elems)
 
-    def __getitem__(self, key: int | slice) -> SafeElement | SafeElementGroup:
+    def __getitem__(self, key: int | slice) -> ResilientElement | ResilientElementGroup:
         if isinstance(key, slice):
-            return SafeElementGroup(self._page, self._elems[key])
+            return ResilientElementGroup(self._page, self._elems[key])
         n = len(self._elems)
         if isinstance(key, int) and (key >= n or key < -n):
-            return self.safe_element(None)
+            return self.resilient_element(None)
         return self._elems[key]
 
-    def __add__(self, other: SafeElementGroup) -> SafeElementGroup:
-        if not isinstance(other, SafeElementGroup):
+    def __add__(self, other: ResilientElementGroup) -> ResilientElementGroup:
+        if not isinstance(other, ResilientElementGroup):
             raise TypeError(
-                'SafeElementGroup 同士のみ + で結合できます '
+                'ResilientElementGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
         if self._page is not other._page:
-            raise ValueError('異なる Page に紐づいた SafeElementGroup は結合できません')
-        return SafeElementGroup(self._page, self._elems + other._elems)
+            raise ValueError('異なる Page に紐づいた ResilientElementGroup は結合できません')
+        return ResilientElementGroup(self._page, self._elems + other._elems)
 
     @property
-    def raw(self) -> list[SafeElement]:
+    def raw(self) -> list[ResilientElement]:
         return self._elems
 
     @property
-    def seeking(self) -> SafeElementSeeker:
+    def seeking(self) -> ResilientElementSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, SafeElement]] = []
+        pairs: list[tuple[str, ResilientElement]] = []
         for e in self._elems:
             if (t := e.text) and (t := _nfkc(t).strip()):
                 pairs.append((t, e))
-        return SafeElementSeeker(self._page, pairs)
+        return ResilientElementSeeker(self._page, pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -738,12 +738,12 @@ class SafeElementGroup(_PageScoped):
         return _collect_str(self._elems, lambda e: e.src)
 
 
-class SafeElementSeeker(_PageScoped):
-    def __init__(self, page: Page, pairs: list[tuple[str, SafeElement]]) -> None:
+class ResilientElementSeeker(_PageScoped):
+    def __init__(self, page: Page, pairs: list[tuple[str, ResilientElement]]) -> None:
         self._page = page
         self._pairs = pairs
 
-    def one(self, pattern: str) -> SafeElement:
+    def one(self, pattern: str) -> ResilientElement:
         try:
             prog = re.compile(pattern)
             for text, e in self._pairs:
@@ -751,19 +751,19 @@ class SafeElementSeeker(_PageScoped):
                     return e
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return self.safe_element(None)
+        return self.resilient_element(None)
 
-    def all(self, pattern: str) -> SafeElementGroup:
+    def all(self, pattern: str) -> ResilientElementGroup:
         try:
             prog = re.compile(pattern)
             filtered = [e for text, e in self._pairs if prog.search(text)]
-            return self.safe_element_group(filtered)
+            return self.resilient_element_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return self.safe_element_group([])
+            return self.resilient_element_group([])
 
 
-class SafeFrame(_PageScoped):
+class ResilientFrame(_PageScoped):
     def __init__(self, page: Page, frame: Frame | None) -> None:
         self._page = page
         self._frame = frame
@@ -775,44 +775,44 @@ class SafeFrame(_PageScoped):
     def raw(self) -> Frame | None:
         return self._frame
 
-    def into(self, selector: str) -> SafeElement:
+    def into(self, selector: str) -> ResilientElement:
         if self._frame is None:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             elem = self._frame.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element(None)
-        return self.safe_element(elem)
+            return self.resilient_element(None)
+        return self.resilient_element(elem)
 
-    def into_every(self, selector: str) -> SafeElementGroup:
+    def into_every(self, selector: str) -> ResilientElementGroup:
         if self._frame is None:
-            return self.safe_element_group([])
+            return self.resilient_element_group([])
         try:
             elems = self._frame.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element_group([])
-        return self.safe_element_group([self.safe_element(e) for e in elems])
+            return self.resilient_element_group([])
+        return self.resilient_element_group([self.resilient_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> SafeElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> ResilientElement:
         if self._frame is None:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             elem = self._frame.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.safe_element(elem)
+            return self.resilient_element(elem)
         except Exception as e:
             logger.warning(
                 f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element(None)
+            return self.resilient_element(None)
 
 
-class SafeShadowRoot(_PageScoped):
+class ResilientShadowRoot(_PageScoped):
     def __init__(self, page: Page, host: ElementHandle | None) -> None:
         self._page = page
         self._host = host
@@ -826,18 +826,18 @@ class SafeShadowRoot(_PageScoped):
             logger.error(f'[shadow] {type(e).__name__}: {e}')
             return False
 
-    def into(self, selector: str) -> SafeElement:
+    def into(self, selector: str) -> ResilientElement:
         if not self:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             elem = self._host.evaluate_handle(
                 '(el, sel) => el.shadowRoot?.querySelector(sel) ?? null',
                 selector,
             ).as_element()
-            return self.safe_element(elem)
+            return self.resilient_element(elem)
         except Exception as e:
             logger.error(f'[shadow into] {type(e).__name__}: {e} | selector={selector!r}')
-            return self.safe_element(None)
+            return self.resilient_element(None)
 
     def _shadow_matches(self, selector: str) -> list[ElementHandle]:
         array_handle = self._host.evaluate_handle(
@@ -866,29 +866,29 @@ class SafeShadowRoot(_PageScoped):
             for handle in props.values():
                 handle.dispose()
 
-    def into_every(self, selector: str) -> SafeElementGroup:
+    def into_every(self, selector: str) -> ResilientElementGroup:
         if not self:
-            return self.safe_element_group([])
+            return self.resilient_element_group([])
         try:
             elems = self._shadow_matches(selector)
-            return self.safe_element_group([self.safe_element(e) for e in elems])
+            return self.resilient_element_group([self.resilient_element(e) for e in elems])
         except Exception as e:
             logger.error(
                 f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
             )
-            return self.safe_element_group([])
+            return self.resilient_element_group([])
 
-    def until(self, selector: str, timeout: int = 15000) -> SafeElement:
+    def until(self, selector: str, timeout: int = 15000) -> ResilientElement:
         '''
         wait_for_selector は shadow root を同じようには扱えない。
         代わりに wait_for_function を使う（state='attached' 相当に固定）。
         '''
         if not self:
-            return self.safe_element(None)
+            return self.resilient_element(None)
         frame = self._host.owner_frame()
         if frame is None:
             logger.warning('[shadow until] owner_frame is None')
-            return self.safe_element(None)
+            return self.resilient_element(None)
         try:
             frame.wait_for_function(
                 '([el, sel]) => Boolean(el.shadowRoot?.querySelector(sel))',
@@ -900,4 +900,4 @@ class SafeShadowRoot(_PageScoped):
             logger.warning(
                 f'[shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.safe_element(None)
+            return self.resilient_element(None)

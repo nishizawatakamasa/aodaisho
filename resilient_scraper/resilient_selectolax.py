@@ -30,19 +30,19 @@ def parse_html(html: str | bytes, **kwargs: Any) -> LexborHTMLParser | None:
         return None
 
 
-def safe_parser(parser: LexborHTMLParser | None) -> SafeParser:
-    return SafeParser(parser)
+def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
+    return ResilientParser(parser)
 
 
-def safe_node(node: LexborNode | None) -> SafeNode:
-    return SafeNode(node)
+def resilient_node(node: LexborNode | None) -> ResilientNode:
+    return ResilientNode(node)
 
 
-def safe_node_group(nodes: list[SafeNode]) -> SafeNodeGroup:
-    return SafeNodeGroup(nodes)
+def resilient_node_group(nodes: list[ResilientNode]) -> ResilientNodeGroup:
+    return ResilientNodeGroup(nodes)
 
 
-class SafeParser:
+class ResilientParser:
     def __init__(self, parser: LexborHTMLParser | None) -> None:
         self._parser = parser
 
@@ -53,20 +53,20 @@ class SafeParser:
     def raw(self) -> LexborHTMLParser | None:
         return self._parser
 
-    def into(self, selector: str) -> SafeNode:
+    def into(self, selector: str) -> ResilientNode:
         if self._parser is None:
-            return safe_node(None)
+            return resilient_node(None)
         node = self._parser.css_first(selector)
-        return safe_node(node)
+        return resilient_node(node)
 
-    def into_every(self, selector: str) -> SafeNodeGroup:
+    def into_every(self, selector: str) -> ResilientNodeGroup:
         if self._parser is None:
-            return safe_node_group([])
+            return resilient_node_group([])
         nodes = self._parser.css(selector)
-        return safe_node_group([safe_node(n) for n in nodes])
+        return resilient_node_group([resilient_node(n) for n in nodes])
 
 
-class SafeNode:
+class ResilientNode:
     def __init__(self, node: LexborNode | None) -> None:
         self._node = node
 
@@ -77,35 +77,35 @@ class SafeNode:
     def raw(self) -> LexborNode | None:
         return self._node
 
-    def into(self, selector: str) -> SafeNode:
+    def into(self, selector: str) -> ResilientNode:
         if self._node is None:
-            return safe_node(None)
+            return resilient_node(None)
         node = self._node.css_first(selector)
-        return safe_node(node)
+        return resilient_node(node)
 
-    def into_every(self, selector: str) -> SafeNodeGroup:
+    def into_every(self, selector: str) -> ResilientNodeGroup:
         if self._node is None:
-            return safe_node_group([])
+            return resilient_node_group([])
         nodes = self._node.css(selector)
-        return safe_node_group([safe_node(n) for n in nodes])
+        return resilient_node_group([resilient_node(n) for n in nodes])
 
-    def _walk_relative(self, selector: str, axis: str) -> SafeNode:
+    def _walk_relative(self, selector: str, axis: str) -> ResilientNode:
         if self._node is None:
-            return safe_node(None)
+            return resilient_node(None)
         cur = getattr(self._node, axis)
         while cur is not None:
             if cur.is_element_node and cur.css_matches(selector):
-                return safe_node(cur)
+                return resilient_node(cur)
             cur = getattr(cur, axis)
-        return safe_node(None)
+        return resilient_node(None)
 
-    def after(self, selector: str) -> SafeNode:
+    def after(self, selector: str) -> ResilientNode:
         return self._walk_relative(selector, _NODE_NEXT)
 
-    def before(self, selector: str) -> SafeNode:
+    def before(self, selector: str) -> ResilientNode:
         return self._walk_relative(selector, _NODE_PREV)
 
-    def out(self, selector: str) -> SafeNode:
+    def out(self, selector: str) -> ResilientNode:
         return self._walk_relative(selector, _NODE_PARENT)
 
     @property
@@ -120,44 +120,44 @@ class SafeNode:
         return attr if (attr := self._node.attributes.get(attr_name)) else None
 
 
-class SafeNodeGroup:
-    def __init__(self, nodes: list[SafeNode]) -> None:
+class ResilientNodeGroup:
+    def __init__(self, nodes: list[ResilientNode]) -> None:
         self._nodes = nodes
 
-    def __iter__(self) -> Iterator[SafeNode]:
+    def __iter__(self) -> Iterator[ResilientNode]:
         return iter(self._nodes)
 
     def __len__(self) -> int:
         return len(self._nodes)
 
-    def __getitem__(self, key: int | slice) -> SafeNode | SafeNodeGroup:
+    def __getitem__(self, key: int | slice) -> ResilientNode | ResilientNodeGroup:
         if isinstance(key, slice):
-            return SafeNodeGroup(self._nodes[key])
+            return ResilientNodeGroup(self._nodes[key])
         n = len(self._nodes)
         if isinstance(key, int) and (key >= n or key < -n):
-            return safe_node(None)
+            return resilient_node(None)
         return self._nodes[key]
 
-    def __add__(self, other: SafeNodeGroup) -> SafeNodeGroup:
-        if not isinstance(other, SafeNodeGroup):
+    def __add__(self, other: ResilientNodeGroup) -> ResilientNodeGroup:
+        if not isinstance(other, ResilientNodeGroup):
             raise TypeError(
-                'SafeNodeGroup 同士のみ + で結合できます '
+                'ResilientNodeGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
-        return SafeNodeGroup(self._nodes + other._nodes)
+        return ResilientNodeGroup(self._nodes + other._nodes)
 
     @property
-    def raw(self) -> list[SafeNode]:
+    def raw(self) -> list[ResilientNode]:
         return self._nodes
 
     @property
-    def seeking(self) -> SafeNodeSeeker:
+    def seeking(self) -> ResilientNodeSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, SafeNode]] = []
+        pairs: list[tuple[str, ResilientNode]] = []
         for n in self._nodes:
             if (t := n.text) and (t := _nfkc(t).strip()):
                 pairs.append((t, n))
-        return SafeNodeSeeker(pairs)
+        return ResilientNodeSeeker(pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -167,11 +167,11 @@ class SafeNodeGroup:
         return _collect_str(self._nodes, lambda n: n.attr(attr_name))
 
 
-class SafeNodeSeeker:
-    def __init__(self, pairs: list[tuple[str, SafeNode]]) -> None:
+class ResilientNodeSeeker:
+    def __init__(self, pairs: list[tuple[str, ResilientNode]]) -> None:
         self._pairs = pairs
 
-    def one(self, pattern: str) -> SafeNode:
+    def one(self, pattern: str) -> ResilientNode:
         try:
             prog = re.compile(pattern)
             for text, n in self._pairs:
@@ -179,13 +179,13 @@ class SafeNodeSeeker:
                     return n
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return safe_node(None)
+        return resilient_node(None)
 
-    def all(self, pattern: str) -> SafeNodeGroup:
+    def all(self, pattern: str) -> ResilientNodeGroup:
         try:
             prog = re.compile(pattern)
             filtered = [n for text, n in self._pairs if prog.search(text)]
-            return safe_node_group(filtered)
+            return resilient_node_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return safe_node_group([])
+            return resilient_node_group([])
