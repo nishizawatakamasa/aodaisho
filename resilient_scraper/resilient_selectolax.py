@@ -9,6 +9,14 @@ from loguru import logger
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 
+def parse_html(html: str | bytes, **kwargs: Any) -> LexborHTMLParser | None:
+    try:
+        return LexborHTMLParser(html, **kwargs)
+    except Exception as e:
+        logger.error(f'[parse_html] {type(e).__name__}: {e}')
+        return None
+
+
 _NODE_NEXT = 'next'
 _NODE_PREV = 'prev'
 _NODE_PARENT = 'parent'
@@ -20,14 +28,6 @@ def _collect_str[T](items: list[T], getter: Callable[[T], str | None]) -> list[s
 
 def _nfkc(s: str) -> str:
     return ud.normalize('NFKC', s)
-
-
-def parse_html(html: str | bytes, **kwargs: Any) -> LexborHTMLParser | None:
-    try:
-        return LexborHTMLParser(html, **kwargs)
-    except Exception as e:
-        logger.error(f'[parse_html] {type(e).__name__}: {e}')
-        return None
 
 
 def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
