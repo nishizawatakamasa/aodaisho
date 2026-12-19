@@ -1,19 +1,32 @@
-from collections.abc import Callable
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, fields
+import random
+import re
+import time
+from pathlib import Path
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Literal, Self
+import unicodedata as ud
 
 from camoufox.sync_api import Camoufox
 from loguru import logger
 from patchright.sync_api import (
     BrowserContext as PatchrightBrowserContext,
+    ElementHandle as PatchrightElementHandle,
+    Frame as PatchrightFrame,
     Page as PatchrightPage,
     Playwright,
+    Response as PatchrightResponse,
     sync_playwright,
 )
 from playwright.sync_api import BrowserContext as PlaywrightBrowserContext
+from playwright.sync_api import ElementHandle as PlaywrightElementHandle
+from playwright.sync_api import Frame as PlaywrightFrame
 from playwright.sync_api import Page as PlaywrightPage
+from playwright.sync_api import Response as PlaywrightResponse
 
 Page = PatchrightPage | PlaywrightPage
 Context = PatchrightBrowserContext | PlaywrightBrowserContext
@@ -286,27 +299,9 @@ def open_camoufox(
     )
 
 
-
-from __future__ import annotations
-
-from collections.abc import Callable, Iterator
-import random
-import re
-import time
-import unicodedata as ud
-from pathlib import Path
-from typing import Any, Literal
-
-from loguru import logger
-from patchright.sync_api import Frame as PatchFrame, Page as PatchPage, ElementHandle as PatchElementHandle, Response as PatchResponse
-from playwright.sync_api import Frame as PlayFrame, Page as PlayPage, ElementHandle as PlayElementHandle, Response as PlayResponse
-from selectolax.lexbor import LexborHTMLParser, LexborNode
-
-
-Page = PatchPage | PlayPage
-ElementHandle = PatchElementHandle | PlayElementHandle
-Response = PatchResponse | PlayResponse
-Frame = PatchFrame | PlayFrame
+ElementHandle = PatchrightElementHandle | PlaywrightElementHandle
+Response = PatchrightResponse | PlaywrightResponse
+Frame = PatchrightFrame | PlaywrightFrame
 
 WaitState = Literal['attached', 'detached', 'visible', 'hidden']
 
@@ -315,10 +310,6 @@ _UNUSABLE_INLINE_URL = re.compile(r'(?i)^(?:#|javascript:|mailto:|tel:|data:)')
 _ELEMENT_NEXT = 'nextElementSibling'
 _ELEMENT_PREV = 'previousElementSibling'
 _ELEMENT_PARENT = 'parentElement'
-
-_NODE_NEXT = 'next'
-_NODE_PREV = 'prev'
-_NODE_PARENT = 'parent'
 
 
 def _collect_str[T](items: list[T], getter: Callable[[T], str | None]) -> list[str]:
@@ -370,20 +361,6 @@ class _PageScoped:
 
     def safe_shadow_root(self, host: ElementHandle | None) -> SafeShadowRoot:
         return safe_shadow_root(self._page, host)
-
-
-def safe_parser(parser: LexborHTMLParser | None) -> SafeParser:
-    return SafeParser(parser)
-
-
-def safe_node(node: LexborNode | None) -> SafeNode:
-    return SafeNode(node)
-
-
-def safe_node_group(nodes: list[SafeNode]) -> SafeNodeGroup:
-    return SafeNodeGroup(nodes)
-
-
 
 
 class SafePage(_PageScoped):

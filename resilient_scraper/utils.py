@@ -5,14 +5,10 @@ import time
 import unicodedata as ud
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 import zstandard as zstd
 from loguru import logger
-from selectolax.lexbor import LexborHTMLParser
-
-
-
 
 
 def zstd_compress(data: str | bytes, level: int = 3) -> bytes:
@@ -80,6 +76,7 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         logger.error(f'[write_csv] {path} {type(e).__name__}: {e}')
         raise
 
+
 def write_parquet(path: Path, rows: list[dict]) -> None:
     '''``rows`` を Parquet ファイルとして書き出す。
 
@@ -106,8 +103,10 @@ def write_parquet(path: Path, rows: list[dict]) -> None:
         logger.error(f'[write_parquet] {path} {type(e).__name__}: {e}')
         raise
 
+
 def hash_name(key: str) -> str:
     return hashlib.md5(key.encode()).hexdigest()
+
 
 def write_bytes(path: Path, data: bytes) -> bool:
     try:
@@ -117,6 +116,7 @@ def write_bytes(path: Path, data: bytes) -> bool:
     except Exception as e:
         logger.error(f'[write_bytes] {path} {type(e).__name__}: {e}')
         return False
+
 
 def save_log(path: Path, level: str = 'WARNING') -> None:
     '''``level`` 以上のログを指定ファイルにも残す。'''

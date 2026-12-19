@@ -1,31 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-import random
 import re
-import time
 import unicodedata as ud
-from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from loguru import logger
-from patchright.sync_api import Frame as PatchFrame, Page as PatchPage, ElementHandle as PatchElementHandle, Response as PatchResponse
-from playwright.sync_api import Frame as PlayFrame, Page as PlayPage, ElementHandle as PlayElementHandle, Response as PlayResponse
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
-
-Page = PatchPage | PlayPage
-ElementHandle = PatchElementHandle | PlayElementHandle
-Response = PatchResponse | PlayResponse
-Frame = PatchFrame | PlayFrame
-
-WaitState = Literal['attached', 'detached', 'visible', 'hidden']
-
-_UNUSABLE_INLINE_URL = re.compile(r'(?i)^(?:#|javascript:|mailto:|tel:|data:)')
-
-_ELEMENT_NEXT = 'nextElementSibling'
-_ELEMENT_PREV = 'previousElementSibling'
-_ELEMENT_PARENT = 'parentElement'
 
 _NODE_NEXT = 'next'
 _NODE_PREV = 'prev'
@@ -40,55 +22,12 @@ def _nfkc(s: str) -> str:
     return ud.normalize('NFKC', s)
 
 
-def _page_url_for_log(page: Page) -> str:
-    try:
-        return page.url
-    except Exception:
-        return '?'
-
-
 def parse_html(html: str | bytes, **kwargs: Any) -> LexborHTMLParser | None:
     try:
         return LexborHTMLParser(html, **kwargs)
     except Exception as e:
         logger.error(f'[parse_html] {type(e).__name__}: {e}')
         return None
-
-
-def safe_page(page: Page) -> SafePage:
-    return SafePage(page)
-
-
-def safe_element(page: Page, elem: ElementHandle | None) -> SafeElement:
-    return SafeElement(page, elem)
-
-
-def safe_element_group(page: Page, elems: list[SafeElement]) -> SafeElementGroup:
-    return SafeElementGroup(page, elems)
-
-
-def safe_frame(page: Page, frame: Frame | None) -> SafeFrame:
-    return SafeFrame(page, frame)
-
-
-def safe_shadow_root(page: Page, host: ElementHandle | None) -> SafeShadowRoot:
-    return SafeShadowRoot(page, host)
-
-
-class _PageScoped:
-    _page: Page
-
-    def safe_element(self, elem: ElementHandle | None) -> SafeElement:
-        return safe_element(self._page, elem)
-
-    def safe_element_group(self, elems: list[SafeElement]) -> SafeElementGroup:
-        return safe_element_group(self._page, elems)
-
-    def safe_frame(self, frame: Frame | None) -> SafeFrame:
-        return safe_frame(self._page, frame)
-
-    def safe_shadow_root(self, host: ElementHandle | None) -> SafeShadowRoot:
-        return safe_shadow_root(self._page, host)
 
 
 def safe_parser(parser: LexborHTMLParser | None) -> SafeParser:
@@ -101,9 +40,6 @@ def safe_node(node: LexborNode | None) -> SafeNode:
 
 def safe_node_group(nodes: list[SafeNode]) -> SafeNodeGroup:
     return SafeNodeGroup(nodes)
-
-
-
 
 
 class SafeParser:
