@@ -63,6 +63,7 @@ class _PlaywrightSessionBase:
         self._browser = None
         self._context: Context | None = None
         self._page: Page | None = None
+        self._page_crashed = False
         self._recycle_calls = 0
         self._entered = False
 
@@ -70,7 +71,8 @@ class _PlaywrightSessionBase:
         """Playwright の Page を返す。
 
         初回は browser → context → page を遅延オープンする。
-        ブラウザが切断されていればブラウザから、ページが閉じていればページだけを作り直す。
+        ブラウザが切断されていればブラウザから、context が無ければ context から、
+        ページが無い・閉じている・クラッシュしていればページだけを作り直す。
         これらはカウントせず、その回はそこで終わる。
         準備ができている呼び出しだけ内部カウンタが進み、``RecycleEvery`` の閾値で page / context / browser を再生成する。
         """
@@ -95,9 +97,29 @@ class _PlaywrightSessionBase:
             self._open_browser()
             logger.warning('[next_page] browser disconnected, reopened')
             return True
-        if self._page is not None and self._page.is_closed():
+        if self._context is None:
+            self._open_context()
+            logger.warning('[next_page] context missing, reopened')
+            return True
+        if self._page is not None and not self._page.is_closed() and not self._page_crashed:
+            try:
+                # title() のような同期呼び出しを挟み、listener を走らせる。
+                # title() が例外になったときに _page_crashed = True にするのは保険。
+                self._page.title()
+            except Exception as e:
+                logger.warning(f'[next_page] {type(e).__name__}: {e}')
+                self._page_crashed = True
+        if self._page_crashed:
+            try:
+                self._close_page()
+            except Exception as e:
+                logger.warning(f'[next_page] {type(e).__name__}: {e}')
             self._open_page()
-            logger.warning('[next_page] page closed, reopened')
+            logger.warning('[next_page] page crashed, reopened')
+            return True
+        if self._page is None or self._page.is_closed():
+            self._open_page()
+            logger.warning('[next_page] page missing or closed, reopened')
             return True
         return False
 
@@ -113,8 +135,14 @@ class _PlaywrightSessionBase:
             self._close_page()
             self._open_page()
 
+    def _on_page_crash(self, page: Page) -> None:
+        if page is self._page:
+            self._page_crashed = True
+
     def _open_page(self) -> None:
+        self._page_crashed = False
         self._page = self._context.new_page()
+        self._page.on('crash', self._on_page_crash)
 
     def _close_page(self) -> None:
         try:
@@ -122,6 +150,7 @@ class _PlaywrightSessionBase:
                 self._page.close()
         finally:
             self._page = None
+            self._page_crashed = False
 
     def _open_context(self) -> None:
         self._context = self._browser.new_context(**self._context_options)
@@ -211,6 +240,8 @@ class CamoufoxSession(_PlaywrightSessionBase):
             recycle=recycle,
             setup_context=setup_context,
         )
+        if self._browser_options.get('persistent_context'):
+            raise ValueError('persistent_context=True は指定できません')
         self._stack: ExitStack | None = None
 
     def __enter__(self) -> Self:
@@ -305,7 +336,7 @@ ElementHandle = PatchrightElementHandle | PlaywrightElementHandle
 Response = PatchrightResponse | PlaywrightResponse
 Frame = PatchrightFrame | PlaywrightFrame
 
-WaitState = Literal['attached', 'detached', 'visible', 'hidden']
+WaitState = Literal['attached', 'visible']
 
 _UNUSABLE_INLINE_URL = re.compile(r'(?i)^(?:#|javascript:|mailto:|tel:|data:)')
 
@@ -409,6 +440,15 @@ class ResilientPage(_PageScoped):
         wait_range: tuple[float, float] = (3, 6),
         **kwargs: Any,
     ) -> Response | None:
+        if try_cnt < 1:
+            raise ValueError(f'try_cnt は 1 以上で指定してください (got {try_cnt})')
+        if len(wait_range) != 2:
+            raise ValueError(f'wait_range は 2 要素で指定してください (got {wait_range})')
+        lo, hi = wait_range
+        if lo < 0 or hi < 0:
+            raise ValueError(f'wait_range は 0 以上で指定してください (got {lo}, {hi})')
+        if lo > hi:
+            raise ValueError(f'wait_range は lo <= hi で指定してください (got {lo} > {hi})')
         if not url:
             return None
         for i in range(try_cnt):
@@ -435,22 +475,29 @@ class ResilientPage(_PageScoped):
     def bytes_at(self, url: str | None) -> bytes | None:
         if not url:
             return None
-        new_page = self._page.context.new_page()
+        new_page = None
+        data: bytes | None = None
         try:
+            new_page = self._page.context.new_page()
             res = resilient_page(new_page).goto(url)
             if not res:
                 return None
             if res.ok:
-                return res.body()
-            logger.warning(
-                f'[bytes_at] HTTP {res.status} {res.status_text!r} | url={url!r} | response_url={res.url!r}'
-            )
-            return None
+                data = res.body()
+            else:
+                logger.warning(
+                    f'[bytes_at] HTTP {res.status} {res.status_text!r} | url={url!r} | response_url={res.url!r}'
+                )
         except Exception as e:
             logger.warning(f'[bytes_at] {type(e).__name__}: {e} | url={url!r}')
-            return None
+            data = None
         finally:
-            new_page.close()
+            if new_page is not None:
+                try:
+                    new_page.close()
+                except Exception as e:
+                    logger.warning(f'[bytes_at] {type(e).__name__}: {e} | url={url!r}')
+        return data
 
 
 class ResilientElement(_PageScoped):
@@ -770,9 +817,6 @@ class ResilientFrame(_PageScoped):
         self._page = page
         self._frame = frame
 
-    def __bool__(self) -> bool:
-        return self._frame is not None
-
     @property
     def raw(self) -> Frame | None:
         return self._frame
@@ -819,17 +863,8 @@ class ResilientShadowRoot(_PageScoped):
         self._page = page
         self._host = host
 
-    def __bool__(self) -> bool:
-        if self._host is None:
-            return False
-        try:
-            return bool(self._host.evaluate('el => Boolean(el.shadowRoot)'))
-        except Exception as e:
-            logger.error(f'[shadow] {type(e).__name__}: {e}')
-            return False
-
     def into(self, selector: str) -> ResilientElement:
-        if not self:
+        if self._host is None:
             return self.resilient_element(None)
         try:
             elem = self._host.evaluate_handle(
@@ -869,7 +904,7 @@ class ResilientShadowRoot(_PageScoped):
                 handle.dispose()
 
     def into_every(self, selector: str) -> ResilientElementGroup:
-        if not self:
+        if self._host is None:
             return self.resilient_element_group([])
         try:
             elems = self._shadow_matches(selector)
@@ -885,13 +920,13 @@ class ResilientShadowRoot(_PageScoped):
         wait_for_selector は shadow root を同じようには扱えない。
         代わりに wait_for_function を使う（state='attached' 相当に固定）。
         '''
-        if not self:
-            return self.resilient_element(None)
-        frame = self._host.owner_frame()
-        if frame is None:
-            logger.warning('[shadow until] owner_frame is None')
+        if self._host is None:
             return self.resilient_element(None)
         try:
+            frame = self._host.owner_frame()
+            if frame is None:
+                logger.warning('[shadow until] owner_frame is None')
+                return self.resilient_element(None)
             frame.wait_for_function(
                 '([el, sel]) => Boolean(el.shadowRoot?.querySelector(sel))',
                 arg=[self._host, selector],
