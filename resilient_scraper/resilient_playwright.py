@@ -22,11 +22,13 @@ from patchright.sync_api import (
     Response as PatchrightResponse,
     sync_playwright,
 )
-from playwright.sync_api import BrowserContext as PlaywrightBrowserContext
-from playwright.sync_api import ElementHandle as PlaywrightElementHandle
-from playwright.sync_api import Frame as PlaywrightFrame
-from playwright.sync_api import Page as PlaywrightPage
-from playwright.sync_api import Response as PlaywrightResponse
+from playwright.sync_api import (
+    BrowserContext as PlaywrightBrowserContext,
+    ElementHandle as PlaywrightElementHandle,
+    Frame as PlaywrightFrame,
+    Page as PlaywrightPage,
+    Response as PlaywrightResponse,
+)
 
 Page = PatchrightPage | PlaywrightPage
 Context = PatchrightBrowserContext | PlaywrightBrowserContext
