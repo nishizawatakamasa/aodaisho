@@ -47,16 +47,29 @@ class CurlPool:
     def next_session(self) -> Session:
         """curl_cffi の Session を返す。
 
-        初回は Session を遅延オープンする。これはカウントせず、その回はそこで終わる。
+        初回は Session を遅延オープンする。閉じていれば開き直す。
+        これらはカウントせず、その回はそこで終わる。
         準備ができている呼び出しだけ内部カウンタが進み、``recycle`` の閾値で Session を再生成する。
         """
         if not self._entered:
             raise RuntimeError('with ブロックの外で next_session() を呼べません')
-        if self._session is None:
-            return self._open()
+        if self._prepare():
+            return self._session
         self._recycle_calls += 1
         self._maybe_recycle()
         return self._session
+
+    def _prepare(self) -> bool:
+        """未準備なら開き直す。そのとき True。"""
+        if self._session is None:
+            self._open()
+            return True
+        if self._session._closed:
+            self._close()
+            self._open()
+            logger.warning('[next_session] session closed, reopened')
+            return True
+        return False
 
     def _maybe_recycle(self) -> None:
         """間隔に達していれば Session を作り直す。"""
@@ -75,7 +88,7 @@ class CurlPool:
 
     def _close(self) -> None:
         try:
-            if self._session is not None:
+            if self._session is not None and not self._session._closed:
                 self._session.close()
         finally:
             self._session = None
@@ -135,6 +148,15 @@ class ResilientSession:
         ステータスは ``status_code``、最終 URL は ``url``、本文は ``content``。
         ``kwargs`` は ``Session.get`` に渡す。
         """
+        if try_cnt < 1:
+            raise ValueError(f'try_cnt は 1 以上で指定してください (got {try_cnt})')
+        if len(wait_range) != 2:
+            raise ValueError(f'wait_range は 2 要素で指定してください (got {wait_range})')
+        lo, hi = wait_range
+        if lo < 0 or hi < 0:
+            raise ValueError(f'wait_range は 0 以上で指定してください (got {lo}, {hi})')
+        if lo > hi:
+            raise ValueError(f'wait_range は lo <= hi で指定してください (got {lo} > {hi})')
         if not url:
             return None
         for i in range(try_cnt):

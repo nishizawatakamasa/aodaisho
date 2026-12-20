@@ -45,8 +45,12 @@ def _connect(path: Path, *, mode: str) -> sqlite3.Connection:
     uri = path.resolve().as_uri() + f'?mode={mode}'
     conn = sqlite3.connect(uri, uri=True, timeout=30.0, autocommit=True)
     if mode != 'ro':
-        conn.execute('PRAGMA journal_mode = WAL')
-        conn.execute('PRAGMA synchronous = NORMAL')
+        try:
+            conn.execute('PRAGMA journal_mode = WAL')
+            conn.execute('PRAGMA synchronous = NORMAL')
+        except Exception:
+            conn.close()
+            raise
     return conn
 
 
