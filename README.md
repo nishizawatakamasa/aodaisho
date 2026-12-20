@@ -18,14 +18,14 @@ DB_PATH = 'data/2026-10-18_030000.db'
 ### create_db.py
 
 ```python
-from resilient_scraper.utils import from_here
+from resilient_scraper.utils import file_dir
 from resilient_scraper.db import create_sqlite, open_sqlite
 
 from db_path import DB_PATH
 
-here = from_here(__file__)
-create_sqlite(here(DB_PATH))
-with open_sqlite(here(DB_PATH)) as db:
+HERE = file_dir(__file__)
+create_sqlite(HERE / DB_PATH)
+with open_sqlite(HERE / DB_PATH) as db:
     db.create_table('urls', {
         'url': 'TEXT',
         'list_price': 'TEXT',
@@ -63,14 +63,14 @@ from urllib.parse import urlencode
 from loguru import logger
 
 from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
-from resilient_scraper.utils import from_here, now_jst, nap, save_log
+from resilient_scraper.utils import file_dir, now_jst, nap, save_log
 from resilient_scraper.db import open_sqlite
 
 from db_path import DB_PATH
 
-here = from_here(__file__)
-save_log(here('log/crawling.log'))
-db_path = here(DB_PATH)
+HERE = file_dir(__file__)
+save_log(HERE / 'log/crawling.log')
+db_path = HERE / DB_PATH
 
 with (
     open_sqlite(db_path) as db,
@@ -123,7 +123,7 @@ from loguru import logger
 from tqdm import tqdm
 
 from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
-from resilient_scraper.utils import from_here, now_jst, nap, save_log, zstd_compress
+from resilient_scraper.utils import file_dir, now_jst, nap, save_log, zstd_compress
 # from resilient_scraper.resilient_curl_cffi import open_curl
 # from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
 from resilient_scraper.db import open_sqlite
@@ -134,9 +134,9 @@ from db_path import DB_PATH
 # PREV_PATH = 'data/2026-10-11_030000.db'
 PREV_PATH = None
 
-here = from_here(__file__)
-save_log(here('log/scraping.log'))
-db_path = here(DB_PATH)
+HERE = file_dir(__file__)
+save_log(HERE / 'log/scraping.log')
+db_path = HERE / DB_PATH
 
 with open_sqlite(db_path) as db:
     pages_table = db.table('pages')
@@ -157,7 +157,7 @@ with open_sqlite(db_path) as db:
     if PREV_PATH:
         priced = df_todo['list_price'].notna() & df_todo['list_price'].ne('')
         scrape_targets = df_todo[~priced].to_dict('records')
-        with open_sqlite(here(PREV_PATH)) as prev_db:
+        with open_sqlite(HERE / PREV_PATH) as prev_db:
             for row in df_todo[priced].to_dict('records'):
                 found = prev_db.read_sql(
                     '''
@@ -241,15 +241,15 @@ from typing import Any
 import pyperclip
 
 from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
-from resilient_scraper.utils import from_here, nfkc, zstd_decompress
+from resilient_scraper.utils import file_dir, nfkc, zstd_decompress
 from resilient_scraper.db import map_sqlite
 
 from db_path import DB_PATH
 
 
 def main() -> None:
-    here = from_here(__file__)
-    db_path = here(DB_PATH)
+    HERE = file_dir(__file__)
+    db_path = HERE / DB_PATH
     results = map_sqlite(db_path, 'pages', labels_in_row)
     labels = sorted({label for row in results for label in row['labels']})
     pyperclip.copy('\n'.join(labels))
@@ -274,18 +274,18 @@ import re
 from typing import Any
 
 from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
-from resilient_scraper.utils import from_here, write_parquet, save_log, zstd_decompress
+from resilient_scraper.utils import file_dir, write_parquet, save_log, zstd_decompress
 from resilient_scraper.db import map_sqlite
 
 from db_path import DB_PATH
 
 
 def main() -> None:
-    here = from_here(__file__)
-    save_log(here('log/extract.log'))
-    db_path = here(DB_PATH)
+    HERE = file_dir(__file__)
+    save_log(HERE / 'log/extract.log')
+    db_path = HERE / DB_PATH
     rows = map_sqlite(db_path, 'pages', extract)
-    write_parquet(here('parquet/extract.parquet'), rows)
+    write_parquet(HERE / 'parquet/extract.parquet', rows)
 
 
 def extract(row: dict[str, Any]) -> dict:

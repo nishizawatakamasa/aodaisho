@@ -5,7 +5,6 @@ import time
 import unicodedata as ud
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable
 
 import zstandard as zstd
 from loguru import logger
@@ -21,9 +20,9 @@ def zstd_decompress(data: bytes) -> bytes:
     return zstd.ZstdDecompressor().decompress(data)
 
 
-def from_here(file: str) -> Callable[[str], Path]:
-    base = Path(file).resolve().parent
-    return lambda path: base / path
+def file_dir(file: str) -> Path:
+    '''``file`` があるディレクトリを返す。'''
+    return Path(file).resolve().parent
 
 
 def now_jst() -> str:
