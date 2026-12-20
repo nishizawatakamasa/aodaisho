@@ -124,7 +124,7 @@ from tqdm import tqdm
 
 from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
 from resilient_scraper.utils import file_dir, now_jst, nap, save_log, zstd_compress
-from resilient_scraper.resilient_curl_cffi import open_curl
+from resilient_scraper.resilient_curl_cffi import open_curl, resilient_session
 from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
 from resilient_scraper.db import open_sqlite
 
@@ -213,8 +213,9 @@ with open_sqlite(db_path) as db:
                         logger.error(f'HTTP {status}, abort: {request_url!r}')
                         break
         else:
-            with open_curl(impersonate='chrome', recycle=100) as session:
+            with open_curl(impersonate='chrome', recycle=100) as pool:
                 for row in tqdm(scrape_targets):
+                    session = resilient_session(pool.next_session())
                     request_url = row['url']
                     response = session.get(request_url)
                     status = response.status_code if response else None
