@@ -124,19 +124,20 @@ from tqdm import tqdm
 
 from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
 from resilient_scraper.utils import file_dir, now_jst, nap, save_log, zstd_compress
-# from resilient_scraper.resilient_curl_cffi import open_curl
-# from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
+from resilient_scraper.resilient_curl_cffi import open_curl
+from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
 from resilient_scraper.db import open_sqlite
 
 from db_path import DB_PATH
 
-# 前回分を流用するときは None の行を消し、こちらを使う
-# PREV_PATH = 'data/2026-10-11_030000.db'
-PREV_PATH = None
-
 HERE = file_dir(__file__)
 save_log(HERE / 'log/scraping.log')
 db_path = HERE / DB_PATH
+
+# 前回分を流用するときは None の行を消し、こちらを使う
+# PREV_PATH = 'data/2026-10-11_030000.db'
+PREV_PATH = None
+USE_BROWSER = True
 
 with open_sqlite(db_path) as db:
     pages_table = db.table('pages')
@@ -154,7 +155,10 @@ with open_sqlite(db_path) as db:
     ''').drop_duplicates('url', keep='last')
     df_todo = df_urls[~df_urls['url'].isin(done)]
 
-    if PREV_PATH:
+
+    if PREV_PATH is None:
+        scrape_targets = df_todo.to_dict('records')
+    else:
         priced = df_todo['list_price'].notna() & df_todo['list_price'].ne('')
         scrape_targets = df_todo[~priced].to_dict('records')
         with open_sqlite(HERE / PREV_PATH) as prev_db:
@@ -181,56 +185,55 @@ with open_sqlite(db_path) as db:
                     }, on='request_url')
                 else:
                     scrape_targets.append(row)
-    else:
-        scrape_targets = df_todo.to_dict('records')
 
     if scrape_targets:
-        with open_patchright(
-            browser_options={'channel': 'chrome', 'headless': False},
-            context_options={'viewport': {'width': 1920, 'height': 1080}},
-            recycle=RecycleEvery(browser=300, context=100),
-        ) as session:
-            for row in tqdm(scrape_targets):
-                page = resilient_page(session.next_page())
-                request_url = row['url']
-                response = page.goto(request_url)
-                status = response.status if response else None
-                nap(1, 2)
-                nap(4, 8, chance=0.15)
-                nap(20, 40, chance=0.02)
-                pages_table.upsert({
-                    'saved_at': now_jst(),
-                    'request_url': request_url,
-                    'final_url': page.raw.url if status else None,
-                    'http_status': status,
-                    'html_zstd': zstd_compress(html) if status == 200 and page.into('dt') and (html := page.content()) else None,
-                    'list_price': row['list_price'],
-                }, on='request_url')
-                if status in (403, 429, 503):
-                    logger.error(f'HTTP {status}, abort: {request_url!r}')
-                    break
-        # ブラウザを使わないときは上の with をコメントアウトし、こちらを使う
-        # with open_curl(impersonate='chrome', recycle=100) as session:
-            # for row in tqdm(scrape_targets):
-                # request_url = row['url']
-                # response = session.get(request_url)
-                # status = response.status_code if response else None
-                # raw = response.content if response else None
-                # doc = resilient_parser(parse_html(raw) if raw else None)
-                # nap(1, 2)
-                # nap(4, 8, chance=0.15)
-                # nap(20, 40, chance=0.02)
-                # pages_table.upsert({
-                    # 'saved_at': now_jst(),
-                    # 'request_url': request_url,
-                    # 'final_url': response.url if status else None,
-                    # 'http_status': status,
-                    # 'html_zstd': zstd_compress(raw) if status == 200 and doc.into('dt') and raw else None,
-                    # 'list_price': row['list_price'],
-                # }, on='request_url')
-                # if status in (403, 429, 503):
-                    # logger.error(f'HTTP {status}, abort: {request_url!r}')
-                    # break
+        if USE_BROWSER:
+            with open_patchright(
+                browser_options={'channel': 'chrome', 'headless': False},
+                context_options={'viewport': {'width': 1920, 'height': 1080}},
+                recycle=RecycleEvery(browser=300, context=100),
+            ) as session:
+                for row in tqdm(scrape_targets):
+                    page = resilient_page(session.next_page())
+                    request_url = row['url']
+                    response = page.goto(request_url)
+                    status = response.status if response else None
+                    nap(1, 2)
+                    nap(4, 8, chance=0.15)
+                    nap(20, 40, chance=0.02)
+                    pages_table.upsert({
+                        'saved_at': now_jst(),
+                        'request_url': request_url,
+                        'final_url': page.raw.url if status else None,
+                        'http_status': status,
+                        'html_zstd': zstd_compress(html) if status == 200 and page.into('dt') and (html := page.content()) else None,
+                        'list_price': row['list_price'],
+                    }, on='request_url')
+                    if status in (403, 429, 503):
+                        logger.error(f'HTTP {status}, abort: {request_url!r}')
+                        break
+        else:
+            with open_curl(impersonate='chrome', recycle=100) as session:
+                for row in tqdm(scrape_targets):
+                    request_url = row['url']
+                    response = session.get(request_url)
+                    status = response.status_code if response else None
+                    raw = response.content if response else None
+                    doc = resilient_parser(parse_html(raw) if raw else None)
+                    nap(1, 2)
+                    nap(4, 8, chance=0.15)
+                    nap(20, 40, chance=0.02)
+                    pages_table.upsert({
+                        'saved_at': now_jst(),
+                        'request_url': request_url,
+                        'final_url': response.url if status else None,
+                        'http_status': status,
+                        'html_zstd': zstd_compress(raw) if status == 200 and doc.into('dt') and raw else None,
+                        'list_price': row['list_price'],
+                    }, on='request_url')
+                    if status in (403, 429, 503):
+                        logger.error(f'HTTP {status}, abort: {request_url!r}')
+                        break
 ```
 
 ### discover.py
