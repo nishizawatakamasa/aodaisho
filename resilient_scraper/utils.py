@@ -54,21 +54,28 @@ def _ensure_parent(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
 
-def write_csv(path: Path, rows: list[dict]) -> None:
+def write_csv(path: str | Path, rows: list[dict]) -> None:
     '''``rows`` を CSV ファイルとして書き出す（上書き）。
 
     Excel 互換のため UTF-8 BOM（``utf-8-sig``）とヘッダ行を付ける。
-    ``rows`` が空ならスキップ（警告のみ）。列順は先頭行の ``keys()`` の順で、
-    2 回目以降のキーずれは検知しない。
+    ``rows`` が空なら警告し、ヘッダなしの空ファイルで上書きする。
+    ``rows`` が ``None`` なら ``TypeError``。
+    列順は全行のキーを、最初に現れた順に集めたもの。欠けたキーは空文字。
     書き込み失敗はログしたあと例外を再送出する。
     '''
+    path = Path(path)
     try:
-        if not rows:
-            logger.warning(f'[write_csv] {path} no rows, skipped')
-            return
+        if rows is None:
+            raise TypeError('rows は None にできません')
         _ensure_parent(path)
+        if not rows:
+            logger.warning(f'[write_csv] {path} no rows')
+            with open(path, mode='w', newline='', encoding='utf-8-sig'):
+                pass
+            return
+        names = list(dict.fromkeys(k for row in rows for k in row))
         with open(path, mode='w', newline='', encoding='utf-8-sig') as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            w = csv.DictWriter(f, fieldnames=names)
             w.writeheader()
             w.writerows(rows)
     except Exception as e:
@@ -76,10 +83,11 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         raise
 
 
-def write_parquet(path: Path, rows: list[dict]) -> None:
-    '''``rows`` を Parquet ファイルとして書き出す。
+def write_parquet(path: str | Path, rows: list[dict]) -> None:
+    '''``rows`` を Parquet ファイルとして書き出す（上書き）。
 
-    pyarrow を直接使う（pandas 非依存）。``rows`` が空ならスキップ（警告のみ）。
+    pyarrow を直接使う（pandas 非依存）。``rows`` が空なら警告し、0 行の
+    テーブルで上書きする。``rows`` が ``None`` なら ``TypeError``。
     列名は全行のキーを、最初に現れた順に集める。先頭行に無いキーは ``None`` として
     その行に載せる（``from_pylist`` は先頭行のキーを列にするため）。
     列スキーマは各列の最初の non-None 値から推論されるので、**同一キーで型が
@@ -89,11 +97,15 @@ def write_parquet(path: Path, rows: list[dict]) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    path = Path(path)
     try:
-        if not rows:
-            logger.warning(f'[write_parquet] {path} no rows, skipped')
-            return
+        if rows is None:
+            raise TypeError('rows は None にできません')
         _ensure_parent(path)
+        if not rows:
+            logger.warning(f'[write_parquet] {path} no rows')
+            pq.write_table(pa.Table.from_pylist([]), path)
+            return
         names = list(dict.fromkeys(k for row in rows for k in row))
         if list(rows[0]) != names:
             rows = [{k: rows[0].get(k) for k in names}, *rows[1:]]
@@ -107,7 +119,8 @@ def hash_name(key: str) -> str:
     return hashlib.md5(key.encode()).hexdigest()
 
 
-def write_bytes(path: Path, data: bytes) -> bool:
+def write_bytes(path: str | Path, data: bytes) -> bool:
+    path = Path(path)
     try:
         _ensure_parent(path)
         path.write_bytes(data)
@@ -117,7 +130,14 @@ def write_bytes(path: Path, data: bytes) -> bool:
         return False
 
 
-def save_log(path: Path, level: str = 'WARNING') -> None:
-    '''``level`` 以上のログを指定ファイルにも残す。'''
+_log_paths: set[Path] = set()
+
+
+def save_log(path: str | Path, level: str = 'WARNING') -> None:
+    '''``level`` 以上のログを指定ファイルにも残す。同じ path への再呼び出しは無視する。'''
+    path = Path(path).resolve()
+    if path in _log_paths:
+        return
     _ensure_parent(path)
     logger.add(path, level=level, encoding='utf-8')
+    _log_paths.add(path)
