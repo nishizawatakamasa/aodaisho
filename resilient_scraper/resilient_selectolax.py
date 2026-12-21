@@ -26,26 +26,6 @@ def _collect_str[T](items: list[T], getter: Callable[[T], str | None]) -> list[s
     return [v for item in items if (v := getter(item))]
 
 
-def _nfkc(s: str) -> str:
-    return ud.normalize('NFKC', s)
-
-
-def _self_matches(node: LexborNode, selector: str) -> bool:
-    found = node.css_first(selector)
-    return found is not None and found.mem_id == node.mem_id
-
-
-def _descendant_matches(node: LexborNode, selector: str) -> list[LexborNode]:
-    return [n for n in node.css(selector) if n.mem_id != node.mem_id]
-
-
-def _first_descendant_match(node: LexborNode, selector: str) -> LexborNode | None:
-    for n in node.css(selector):
-        if n.mem_id != node.mem_id:
-            return n
-    return None
-
-
 def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
     return ResilientParser(parser)
 
@@ -105,7 +85,10 @@ class ResilientNode:
         if self._node is None:
             return resilient_node(None)
         try:
-            return resilient_node(_first_descendant_match(self._node, selector))
+            for n in self._node.css(selector):
+                if n.mem_id != self._node.mem_id:
+                    return resilient_node(n)
+            return resilient_node(None)
         except Exception as e:
             logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
             return resilient_node(None)
@@ -114,11 +97,15 @@ class ResilientNode:
         if self._node is None:
             return resilient_node_group([])
         try:
-            nodes = _descendant_matches(self._node, selector)
+            nodes = [n for n in self._node.css(selector) if n.mem_id != self._node.mem_id]
             return resilient_node_group([resilient_node(n) for n in nodes])
         except Exception as e:
             logger.warning(f'[into_every] {type(e).__name__}: {e} | selector={selector!r}')
             return resilient_node_group([])
+
+    def _self_matches(self, node: LexborNode, selector: str) -> bool:
+        found = node.css_first(selector)
+        return found is not None and found.mem_id == node.mem_id
 
     def _walk_relative(self, selector: str, axis: str, label: str) -> ResilientNode:
         if self._node is None:
@@ -126,7 +113,7 @@ class ResilientNode:
         try:
             cur = getattr(self._node, axis)
             while cur is not None:
-                if cur.is_element_node and _self_matches(cur, selector):
+                if cur.is_element_node and self._self_matches(cur, selector):
                     return resilient_node(cur)
                 cur = getattr(cur, axis)
             return resilient_node(None)
@@ -190,7 +177,7 @@ class ResilientNodeGroup:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
         pairs: list[tuple[str, ResilientNode]] = []
         for n in self._nodes:
-            if (t := n.text) and (t := _nfkc(t).strip()):
+            if (t := n.text) and (t := ud.normalize('NFKC', t).strip()):
                 pairs.append((t, n))
         return ResilientNodeSeeker(pairs)
 

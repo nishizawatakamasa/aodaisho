@@ -340,10 +340,6 @@ def _collect_str[T](items: list[T], getter: Callable[[T], str | None]) -> list[s
     return [v for item in items if (v := getter(item))]
 
 
-def _nfkc(s: str) -> str:
-    return ud.normalize('NFKC', s)
-
-
 def _page_url_for_log(page: Page) -> str:
     try:
         return page.url
@@ -758,7 +754,7 @@ class ResilientElementGroup(_PageScoped):
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
         pairs: list[tuple[str, ResilientElement]] = []
         for e in self._elems:
-            if (t := e.text) and (t := _nfkc(t).strip()):
+            if (t := e.text) and (t := ud.normalize('NFKC', t).strip()):
                 pairs.append((t, e))
         return ResilientElementSeeker(self._page, pairs)
 
