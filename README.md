@@ -191,7 +191,7 @@ with open_sqlite(db_path) as db:
             with open_patchright(
                 browser_options={'channel': 'chrome', 'headless': False},
                 context_options={'viewport': {'width': 1920, 'height': 1080}},
-                recycle=RecycleEvery(browser=300, context=100),
+                recycle=RecycleEvery(browser=300, context=100, page=20),
             ) as session:
                 for row in tqdm(scrape_targets):
                     page = resilient_page(session.next_page())

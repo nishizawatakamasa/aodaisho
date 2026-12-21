@@ -101,14 +101,6 @@ class _PlaywrightSessionBase:
             self._open_context()
             logger.warning('[next_page] context missing, reopened')
             return True
-        if self._page is not None and not self._page.is_closed() and not self._page_crashed:
-            try:
-                # title() のような同期呼び出しを挟み、listener を走らせる。
-                # title() が例外になったときに _page_crashed = True にするのは保険。
-                self._page.title()
-            except Exception as e:
-                logger.warning(f'[next_page] {type(e).__name__}: {e}')
-                self._page_crashed = True
         if self._page_crashed:
             try:
                 self._close_page()
@@ -140,8 +132,8 @@ class _PlaywrightSessionBase:
             self._page_crashed = True
 
     def _open_page(self) -> None:
-        self._page_crashed = False
         self._page = self._context.new_page()
+        self._page_crashed = False
         self._page.on('crash', self._on_page_crash)
 
     def _close_page(self) -> None:
@@ -150,7 +142,6 @@ class _PlaywrightSessionBase:
                 self._page.close()
         finally:
             self._page = None
-            self._page_crashed = False
 
     def _open_context(self) -> None:
         self._context = self._browser.new_context(**self._context_options)
