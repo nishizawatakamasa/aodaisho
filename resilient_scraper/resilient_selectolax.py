@@ -30,6 +30,15 @@ def _nfkc(s: str) -> str:
     return ud.normalize('NFKC', s)
 
 
+def _self_matches(node: LexborNode, selector: str) -> bool:
+    found = node.css_first(selector)
+    return found is not None and found.mem_id == node.mem_id
+
+
+def _descendant_matches(node: LexborNode, selector: str) -> list[LexborNode]:
+    return [n for n in node.css(selector) if n.mem_id != node.mem_id]
+
+
 def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
     return ResilientParser(parser)
 
@@ -56,14 +65,22 @@ class ResilientParser:
     def into(self, selector: str) -> ResilientNode:
         if self._parser is None:
             return resilient_node(None)
-        node = self._parser.css_first(selector)
-        return resilient_node(node)
+        try:
+            node = self._parser.css_first(selector)
+            return resilient_node(node)
+        except Exception as e:
+            logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
+            return resilient_node(None)
 
     def into_every(self, selector: str) -> ResilientNodeGroup:
         if self._parser is None:
             return resilient_node_group([])
-        nodes = self._parser.css(selector)
-        return resilient_node_group([resilient_node(n) for n in nodes])
+        try:
+            nodes = self._parser.css(selector)
+            return resilient_node_group([resilient_node(n) for n in nodes])
+        except Exception as e:
+            logger.warning(f'[into_every] {type(e).__name__}: {e} | selector={selector!r}')
+            return resilient_node_group([])
 
 
 class ResilientNode:
@@ -80,33 +97,45 @@ class ResilientNode:
     def into(self, selector: str) -> ResilientNode:
         if self._node is None:
             return resilient_node(None)
-        node = self._node.css_first(selector)
-        return resilient_node(node)
+        try:
+            nodes = _descendant_matches(self._node, selector)
+            return resilient_node(nodes[0] if nodes else None)
+        except Exception as e:
+            logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
+            return resilient_node(None)
 
     def into_every(self, selector: str) -> ResilientNodeGroup:
         if self._node is None:
             return resilient_node_group([])
-        nodes = self._node.css(selector)
-        return resilient_node_group([resilient_node(n) for n in nodes])
+        try:
+            nodes = _descendant_matches(self._node, selector)
+            return resilient_node_group([resilient_node(n) for n in nodes])
+        except Exception as e:
+            logger.warning(f'[into_every] {type(e).__name__}: {e} | selector={selector!r}')
+            return resilient_node_group([])
 
-    def _walk_relative(self, selector: str, axis: str) -> ResilientNode:
+    def _walk_relative(self, selector: str, axis: str, label: str) -> ResilientNode:
         if self._node is None:
             return resilient_node(None)
-        cur = getattr(self._node, axis)
-        while cur is not None:
-            if cur.is_element_node and cur.css_matches(selector):
-                return resilient_node(cur)
-            cur = getattr(cur, axis)
-        return resilient_node(None)
+        try:
+            cur = getattr(self._node, axis)
+            while cur is not None:
+                if cur.is_element_node and _self_matches(cur, selector):
+                    return resilient_node(cur)
+                cur = getattr(cur, axis)
+            return resilient_node(None)
+        except Exception as e:
+            logger.warning(f'[{label}] {type(e).__name__}: {e} | selector={selector!r}')
+            return resilient_node(None)
 
     def after(self, selector: str) -> ResilientNode:
-        return self._walk_relative(selector, _NODE_NEXT)
+        return self._walk_relative(selector, _NODE_NEXT, 'after')
 
     def before(self, selector: str) -> ResilientNode:
-        return self._walk_relative(selector, _NODE_PREV)
+        return self._walk_relative(selector, _NODE_PREV, 'before')
 
     def out(self, selector: str) -> ResilientNode:
-        return self._walk_relative(selector, _NODE_PARENT)
+        return self._walk_relative(selector, _NODE_PARENT, 'out')
 
     @property
     def text(self) -> str | None:
