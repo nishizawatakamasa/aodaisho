@@ -39,6 +39,13 @@ def _descendant_matches(node: LexborNode, selector: str) -> list[LexborNode]:
     return [n for n in node.css(selector) if n.mem_id != node.mem_id]
 
 
+def _first_descendant_match(node: LexborNode, selector: str) -> LexborNode | None:
+    for n in node.css(selector):
+        if n.mem_id != node.mem_id:
+            return n
+    return None
+
+
 def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
     return ResilientParser(parser)
 
@@ -98,8 +105,7 @@ class ResilientNode:
         if self._node is None:
             return resilient_node(None)
         try:
-            nodes = _descendant_matches(self._node, selector)
-            return resilient_node(nodes[0] if nodes else None)
+            return resilient_node(_first_descendant_match(self._node, selector))
         except Exception as e:
             logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
             return resilient_node(None)
