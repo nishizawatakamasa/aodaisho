@@ -1,9 +1,13 @@
-# 非汎用
+## インストール
+
+`uv add grit-scraper`
+
+`open_patchright` を使うとき：Google ChromeをPCにインストールしておく。  
+`open_camoufox` を使うとき：`uv run camoufox fetch`
 
 ## 要素探索の思想
 
 今いる要素から見て「どの方向に探すか」を、短い単語で表す。  
-`grit_playwright`（ブラウザ）と `grit_selectolax`（保存済みHTML）で、同じ書き方ができる。
 
 | 書き方 | 探す範囲 | 返すもの |
 | --- | --- | --- |
@@ -28,7 +32,6 @@
   <dd><span>1,280</span>万円</dd>
 </dl>
 ```
-
 ```python
 # dt を集める → 「価格」を選ぶ → 後ろの dd へ → 中の span へ
 doc.into_every('dt').seeking.one('価格').after('dd').into('span').text  # '1,280'
@@ -36,13 +39,6 @@ doc.into_every('dt').seeking.one('価格').after('dd').into('span').text  # '1,2
 # 途中で見つからなくても None になるだけ
 doc.into_every('dt').seeking.one('間取り').after('dd').into('span').text  # None
 ```
-
-## インストール
-
-`uv add grit-scraper`
-
-`open_patchright` を使うとき：Google ChromeをPCにインストールしておく。  
-`open_camoufox` を使うとき：`uv run camoufox fetch`
 
 ## 使用例
 
