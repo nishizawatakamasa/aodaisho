@@ -88,7 +88,7 @@ class CurlPool:
 
     def _close(self) -> None:
         try:
-            if self._session is not None and not self._session._closed:
+            if self._session is not None:
                 self._session.close()
         finally:
             self._session = None
