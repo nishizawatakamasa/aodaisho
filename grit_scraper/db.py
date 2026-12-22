@@ -198,6 +198,16 @@ def _spans(rowids: Sequence[int], size: int) -> list[tuple[int, int]]:
     return [(chunk[0], chunk[-1]) for chunk in batched(rowids, size)]
 
 
+def _map_workers(workers: int | None) -> int:
+    '''省略時のワーカー数。Windows の ProcessPoolExecutor は61が上限。'''
+    if workers is not None:
+        return workers
+    n = os.process_cpu_count() or 1
+    if os.name == 'nt':
+        return min(n, 61)
+    return n
+
+
 def _auto_chunksize(n: int, workers: int) -> int:
     '''省略時の chunksize。1タスク最大64行で、タスク数はワーカー数のおよそ4倍。'''
     max_rows_per_task = 64
@@ -262,7 +272,7 @@ def map_sqlite[T](
         raise
     if not rowids:
         return []
-    n_workers = workers if workers is not None else (os.process_cpu_count() or 1)
+    n_workers = _map_workers(workers)
     size = chunksize if chunksize is not None else _auto_chunksize(len(rowids), n_workers)
     spans = _spans(rowids, size)
     out: list[T] = []
