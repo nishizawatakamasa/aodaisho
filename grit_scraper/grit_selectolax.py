@@ -26,19 +26,19 @@ def _collect_str[T](items: list[T], getter: Callable[[T], str | None]) -> list[s
     return [v for item in items if (v := getter(item))]
 
 
-def resilient_parser(parser: LexborHTMLParser | None) -> ResilientParser:
-    return ResilientParser(parser)
+def grit_parser(parser: LexborHTMLParser | None) -> GritParser:
+    return GritParser(parser)
 
 
-def resilient_node(node: LexborNode | None) -> ResilientNode:
-    return ResilientNode(node)
+def grit_node(node: LexborNode | None) -> GritNode:
+    return GritNode(node)
 
 
-def resilient_node_group(nodes: list[ResilientNode]) -> ResilientNodeGroup:
-    return ResilientNodeGroup(nodes)
+def grit_node_group(nodes: list[GritNode]) -> GritNodeGroup:
+    return GritNodeGroup(nodes)
 
 
-class ResilientParser:
+class GritParser:
     def __init__(self, parser: LexborHTMLParser | None) -> None:
         self._parser = parser
 
@@ -49,28 +49,28 @@ class ResilientParser:
     def raw(self) -> LexborHTMLParser | None:
         return self._parser
 
-    def into(self, selector: str) -> ResilientNode:
+    def into(self, selector: str) -> GritNode:
         if self._parser is None:
-            return resilient_node(None)
+            return grit_node(None)
         try:
             node = self._parser.css_first(selector)
-            return resilient_node(node)
+            return grit_node(node)
         except Exception as e:
             logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
-            return resilient_node(None)
+            return grit_node(None)
 
-    def into_every(self, selector: str) -> ResilientNodeGroup:
+    def into_every(self, selector: str) -> GritNodeGroup:
         if self._parser is None:
-            return resilient_node_group([])
+            return grit_node_group([])
         try:
             nodes = self._parser.css(selector)
-            return resilient_node_group([resilient_node(n) for n in nodes])
+            return grit_node_group([grit_node(n) for n in nodes])
         except Exception as e:
             logger.warning(f'[into_every] {type(e).__name__}: {e} | selector={selector!r}')
-            return resilient_node_group([])
+            return grit_node_group([])
 
 
-class ResilientNode:
+class GritNode:
     def __init__(self, node: LexborNode | None) -> None:
         self._node = node
 
@@ -81,53 +81,53 @@ class ResilientNode:
     def raw(self) -> LexborNode | None:
         return self._node
 
-    def into(self, selector: str) -> ResilientNode:
+    def into(self, selector: str) -> GritNode:
         if self._node is None:
-            return resilient_node(None)
+            return grit_node(None)
         try:
             for n in self._node.css(selector):
                 if n.mem_id != self._node.mem_id:
-                    return resilient_node(n)
-            return resilient_node(None)
+                    return grit_node(n)
+            return grit_node(None)
         except Exception as e:
             logger.warning(f'[into] {type(e).__name__}: {e} | selector={selector!r}')
-            return resilient_node(None)
+            return grit_node(None)
 
-    def into_every(self, selector: str) -> ResilientNodeGroup:
+    def into_every(self, selector: str) -> GritNodeGroup:
         if self._node is None:
-            return resilient_node_group([])
+            return grit_node_group([])
         try:
             nodes = [n for n in self._node.css(selector) if n.mem_id != self._node.mem_id]
-            return resilient_node_group([resilient_node(n) for n in nodes])
+            return grit_node_group([grit_node(n) for n in nodes])
         except Exception as e:
             logger.warning(f'[into_every] {type(e).__name__}: {e} | selector={selector!r}')
-            return resilient_node_group([])
+            return grit_node_group([])
 
     def _self_matches(self, node: LexborNode, selector: str) -> bool:
         found = node.css_first(selector)
         return found is not None and found.mem_id == node.mem_id
 
-    def _walk_relative(self, selector: str, axis: str, label: str) -> ResilientNode:
+    def _walk_relative(self, selector: str, axis: str, label: str) -> GritNode:
         if self._node is None:
-            return resilient_node(None)
+            return grit_node(None)
         try:
             cur = getattr(self._node, axis)
             while cur is not None:
                 if cur.is_element_node and self._self_matches(cur, selector):
-                    return resilient_node(cur)
+                    return grit_node(cur)
                 cur = getattr(cur, axis)
-            return resilient_node(None)
+            return grit_node(None)
         except Exception as e:
             logger.warning(f'[{label}] {type(e).__name__}: {e} | selector={selector!r}')
-            return resilient_node(None)
+            return grit_node(None)
 
-    def after(self, selector: str) -> ResilientNode:
+    def after(self, selector: str) -> GritNode:
         return self._walk_relative(selector, _NODE_NEXT, 'after')
 
-    def before(self, selector: str) -> ResilientNode:
+    def before(self, selector: str) -> GritNode:
         return self._walk_relative(selector, _NODE_PREV, 'before')
 
-    def out(self, selector: str) -> ResilientNode:
+    def out(self, selector: str) -> GritNode:
         return self._walk_relative(selector, _NODE_PARENT, 'out')
 
     @property
@@ -142,44 +142,44 @@ class ResilientNode:
         return attr if (attr := self._node.attributes.get(attr_name)) else None
 
 
-class ResilientNodeGroup:
-    def __init__(self, nodes: list[ResilientNode]) -> None:
+class GritNodeGroup:
+    def __init__(self, nodes: list[GritNode]) -> None:
         self._nodes = nodes
 
-    def __iter__(self) -> Iterator[ResilientNode]:
+    def __iter__(self) -> Iterator[GritNode]:
         return iter(self._nodes)
 
     def __len__(self) -> int:
         return len(self._nodes)
 
-    def __getitem__(self, key: int | slice) -> ResilientNode | ResilientNodeGroup:
+    def __getitem__(self, key: int | slice) -> GritNode | GritNodeGroup:
         if isinstance(key, slice):
-            return ResilientNodeGroup(self._nodes[key])
+            return GritNodeGroup(self._nodes[key])
         n = len(self._nodes)
         if isinstance(key, int) and (key >= n or key < -n):
-            return resilient_node(None)
+            return grit_node(None)
         return self._nodes[key]
 
-    def __add__(self, other: ResilientNodeGroup) -> ResilientNodeGroup:
-        if not isinstance(other, ResilientNodeGroup):
+    def __add__(self, other: GritNodeGroup) -> GritNodeGroup:
+        if not isinstance(other, GritNodeGroup):
             raise TypeError(
-                'ResilientNodeGroup 同士のみ + で結合できます '
+                'GritNodeGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
-        return ResilientNodeGroup(self._nodes + other._nodes)
+        return GritNodeGroup(self._nodes + other._nodes)
 
     @property
-    def raw(self) -> list[ResilientNode]:
+    def raw(self) -> list[GritNode]:
         return self._nodes
 
     @property
-    def seeking(self) -> ResilientNodeSeeker:
+    def seeking(self) -> GritNodeSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, ResilientNode]] = []
+        pairs: list[tuple[str, GritNode]] = []
         for n in self._nodes:
             if (t := n.text) and (t := ud.normalize('NFKC', t).strip()):
                 pairs.append((t, n))
-        return ResilientNodeSeeker(pairs)
+        return GritNodeSeeker(pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -189,11 +189,11 @@ class ResilientNodeGroup:
         return _collect_str(self._nodes, lambda n: n.attr(attr_name))
 
 
-class ResilientNodeSeeker:
-    def __init__(self, pairs: list[tuple[str, ResilientNode]]) -> None:
+class GritNodeSeeker:
+    def __init__(self, pairs: list[tuple[str, GritNode]]) -> None:
         self._pairs = pairs
 
-    def one(self, pattern: str) -> ResilientNode:
+    def one(self, pattern: str) -> GritNode:
         try:
             prog = re.compile(pattern)
             for text, n in self._pairs:
@@ -201,13 +201,13 @@ class ResilientNodeSeeker:
                     return n
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return resilient_node(None)
+        return grit_node(None)
 
-    def all(self, pattern: str) -> ResilientNodeGroup:
+    def all(self, pattern: str) -> GritNodeGroup:
         try:
             prog = re.compile(pattern)
             filtered = [n for text, n in self._pairs if prog.search(text)]
-            return resilient_node_group(filtered)
+            return grit_node_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return resilient_node_group([])
+            return grit_node_group([])

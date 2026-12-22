@@ -347,43 +347,43 @@ def _page_url_for_log(page: Page) -> str:
         return '?'
 
 
-def resilient_page(page: Page) -> ResilientPage:
-    return ResilientPage(page)
+def grit_page(page: Page) -> GritPage:
+    return GritPage(page)
 
 
-def resilient_element(page: Page, elem: ElementHandle | None) -> ResilientElement:
-    return ResilientElement(page, elem)
+def grit_element(page: Page, elem: ElementHandle | None) -> GritElement:
+    return GritElement(page, elem)
 
 
-def resilient_element_group(page: Page, elems: list[ResilientElement]) -> ResilientElementGroup:
-    return ResilientElementGroup(page, elems)
+def grit_element_group(page: Page, elems: list[GritElement]) -> GritElementGroup:
+    return GritElementGroup(page, elems)
 
 
-def resilient_frame(page: Page, frame: Frame | None) -> ResilientFrame:
-    return ResilientFrame(page, frame)
+def grit_frame(page: Page, frame: Frame | None) -> GritFrame:
+    return GritFrame(page, frame)
 
 
-def resilient_shadow_root(page: Page, host: ElementHandle | None) -> ResilientShadowRoot:
-    return ResilientShadowRoot(page, host)
+def grit_shadow_root(page: Page, host: ElementHandle | None) -> GritShadowRoot:
+    return GritShadowRoot(page, host)
 
 
 class _PageScoped:
     _page: Page
 
-    def resilient_element(self, elem: ElementHandle | None) -> ResilientElement:
-        return resilient_element(self._page, elem)
+    def grit_element(self, elem: ElementHandle | None) -> GritElement:
+        return grit_element(self._page, elem)
 
-    def resilient_element_group(self, elems: list[ResilientElement]) -> ResilientElementGroup:
-        return resilient_element_group(self._page, elems)
+    def grit_element_group(self, elems: list[GritElement]) -> GritElementGroup:
+        return grit_element_group(self._page, elems)
 
-    def resilient_frame(self, frame: Frame | None) -> ResilientFrame:
-        return resilient_frame(self._page, frame)
+    def grit_frame(self, frame: Frame | None) -> GritFrame:
+        return grit_frame(self._page, frame)
 
-    def resilient_shadow_root(self, host: ElementHandle | None) -> ResilientShadowRoot:
-        return resilient_shadow_root(self._page, host)
+    def grit_shadow_root(self, host: ElementHandle | None) -> GritShadowRoot:
+        return grit_shadow_root(self._page, host)
 
 
-class ResilientPage(_PageScoped):
+class GritPage(_PageScoped):
     def __init__(self, page: Page) -> None:
         self._page = page
 
@@ -391,33 +391,33 @@ class ResilientPage(_PageScoped):
     def raw(self) -> Page:
         return self._page
 
-    def into(self, selector: str) -> ResilientElement:
+    def into(self, selector: str) -> GritElement:
         try:
             elem = self._page.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element(None)
-        return self.resilient_element(elem)
+            return self.grit_element(None)
+        return self.grit_element(elem)
 
-    def into_every(self, selector: str) -> ResilientElementGroup:
+    def into_every(self, selector: str) -> GritElementGroup:
         try:
             elems = self._page.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element_group([])
-        return self.resilient_element_group([self.resilient_element(e) for e in elems])
+            return self.grit_element_group([])
+        return self.grit_element_group([self.grit_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> ResilientElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> GritElement:
         try:
             elem = self._page.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.resilient_element(elem)
+            return self.grit_element(elem)
         except Exception as e:
             logger.warning(f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}')
-            return self.resilient_element(None)
+            return self.grit_element(None)
 
     def goto(
         self,
@@ -466,7 +466,7 @@ class ResilientPage(_PageScoped):
         data: bytes | None = None
         try:
             new_page = self._page.context.new_page()
-            res = resilient_page(new_page).goto(url)
+            res = grit_page(new_page).goto(url)
             if not res:
                 return None
             if res.ok:
@@ -487,7 +487,7 @@ class ResilientPage(_PageScoped):
         return data
 
 
-class ResilientElement(_PageScoped):
+class GritElement(_PageScoped):
     def __init__(self, page: Page, elem: ElementHandle | None) -> None:
         self._page = page
         self._elem = elem
@@ -499,47 +499,47 @@ class ResilientElement(_PageScoped):
     def raw(self) -> ElementHandle | None:
         return self._elem
 
-    def into(self, selector: str) -> ResilientElement:
+    def into(self, selector: str) -> GritElement:
         if self._elem is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             elem = self._elem.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element(None)
-        return self.resilient_element(elem)
+            return self.grit_element(None)
+        return self.grit_element(elem)
 
-    def into_every(self, selector: str) -> ResilientElementGroup:
+    def into_every(self, selector: str) -> GritElementGroup:
         if self._elem is None:
-            return self.resilient_element_group([])
+            return self.grit_element_group([])
         try:
             elems = self._elem.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element_group([])
-        return self.resilient_element_group([self.resilient_element(e) for e in elems])
+            return self.grit_element_group([])
+        return self.grit_element_group([self.grit_element(e) for e in elems])
 
     @property
-    def frame(self) -> ResilientFrame:
+    def frame(self) -> GritFrame:
         if self._elem is None:
-            return self.resilient_frame(None)
+            return self.grit_frame(None)
         try:
-            return self.resilient_frame(self._elem.content_frame())
+            return self.grit_frame(self._elem.content_frame())
         except Exception as e:
             logger.error(f'[frame] {type(e).__name__}: {e}')
-            return self.resilient_frame(None)
+            return self.grit_frame(None)
 
     @property
-    def shadow(self) -> ResilientShadowRoot:
-        return self.resilient_shadow_root(self._elem)
+    def shadow(self) -> GritShadowRoot:
+        return self.grit_shadow_root(self._elem)
 
-    def _walk_relative(self, selector: str, axis: str, label: str) -> ResilientElement:
+    def _walk_relative(self, selector: str, axis: str, label: str) -> GritElement:
         if self._elem is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             elem = self._elem.evaluate_handle(
                 '''(el, args) => {
@@ -553,18 +553,18 @@ class ResilientElement(_PageScoped):
                 }''',
                 [selector, axis],
             ).as_element()
-            return self.resilient_element(elem)
+            return self.grit_element(elem)
         except Exception as e:
             logger.error(f'[{label}] {self._elem} {type(e).__name__}: {e}')
-            return self.resilient_element(None)
+            return self.grit_element(None)
 
-    def after(self, selector: str) -> ResilientElement:
+    def after(self, selector: str) -> GritElement:
         return self._walk_relative(selector, _ELEMENT_NEXT, 'after')
 
-    def before(self, selector: str) -> ResilientElement:
+    def before(self, selector: str) -> GritElement:
         return self._walk_relative(selector, _ELEMENT_PREV, 'before')
 
-    def out(self, selector: str) -> ResilientElement:
+    def out(self, selector: str) -> GritElement:
         return self._walk_relative(selector, _ELEMENT_PARENT, 'out')
 
     @property
@@ -689,8 +689,8 @@ class ResilientElement(_PageScoped):
         *,
         isolate: bool = False,
         isolate_scope: str = 'body',
-        isolate_attr: str = 'data-resilient-scraper-screenshot-root',
-        isolate_style_id: str = 'resilient-scraper-screenshot-isolate',
+        isolate_attr: str = 'data-grit-scraper-screenshot-root',
+        isolate_style_id: str = 'grit-scraper-screenshot-isolate',
     ) -> bool:
         if self._elem is None:
             logger.warning('[screenshot] element is None')
@@ -716,47 +716,47 @@ class ResilientElement(_PageScoped):
                 self._isolate_remove(isolate_attr, style_id)
 
 
-class ResilientElementGroup(_PageScoped):
-    def __init__(self, page: Page, elems: list[ResilientElement]) -> None:
+class GritElementGroup(_PageScoped):
+    def __init__(self, page: Page, elems: list[GritElement]) -> None:
         self._page = page
         self._elems = elems
 
-    def __iter__(self) -> Iterator[ResilientElement]:
+    def __iter__(self) -> Iterator[GritElement]:
         return iter(self._elems)
 
     def __len__(self) -> int:
         return len(self._elems)
 
-    def __getitem__(self, key: int | slice) -> ResilientElement | ResilientElementGroup:
+    def __getitem__(self, key: int | slice) -> GritElement | GritElementGroup:
         if isinstance(key, slice):
-            return ResilientElementGroup(self._page, self._elems[key])
+            return GritElementGroup(self._page, self._elems[key])
         n = len(self._elems)
         if isinstance(key, int) and (key >= n or key < -n):
-            return self.resilient_element(None)
+            return self.grit_element(None)
         return self._elems[key]
 
-    def __add__(self, other: ResilientElementGroup) -> ResilientElementGroup:
-        if not isinstance(other, ResilientElementGroup):
+    def __add__(self, other: GritElementGroup) -> GritElementGroup:
+        if not isinstance(other, GritElementGroup):
             raise TypeError(
-                'ResilientElementGroup 同士のみ + で結合できます '
+                'GritElementGroup 同士のみ + で結合できます '
                 f'（右辺は {type(other).__name__}）'
             )
         if self._page is not other._page:
-            raise ValueError('異なる Page に紐づいた ResilientElementGroup は結合できません')
-        return ResilientElementGroup(self._page, self._elems + other._elems)
+            raise ValueError('異なる Page に紐づいた GritElementGroup は結合できません')
+        return GritElementGroup(self._page, self._elems + other._elems)
 
     @property
-    def raw(self) -> list[ResilientElement]:
+    def raw(self) -> list[GritElement]:
         return self._elems
 
     @property
-    def seeking(self) -> ResilientElementSeeker:
+    def seeking(self) -> GritElementSeeker:
         """text を NFKC して strip したものをラベルにし、正規表現で探す。"""
-        pairs: list[tuple[str, ResilientElement]] = []
+        pairs: list[tuple[str, GritElement]] = []
         for e in self._elems:
             if (t := e.text) and (t := ud.normalize('NFKC', t).strip()):
                 pairs.append((t, e))
-        return ResilientElementSeeker(self._page, pairs)
+        return GritElementSeeker(self._page, pairs)
 
     @property
     def texts(self) -> list[str]:
@@ -774,12 +774,12 @@ class ResilientElementGroup(_PageScoped):
         return _collect_str(self._elems, lambda e: e.src)
 
 
-class ResilientElementSeeker(_PageScoped):
-    def __init__(self, page: Page, pairs: list[tuple[str, ResilientElement]]) -> None:
+class GritElementSeeker(_PageScoped):
+    def __init__(self, page: Page, pairs: list[tuple[str, GritElement]]) -> None:
         self._page = page
         self._pairs = pairs
 
-    def one(self, pattern: str) -> ResilientElement:
+    def one(self, pattern: str) -> GritElement:
         try:
             prog = re.compile(pattern)
             for text, e in self._pairs:
@@ -787,19 +787,19 @@ class ResilientElementSeeker(_PageScoped):
                     return e
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-        return self.resilient_element(None)
+        return self.grit_element(None)
 
-    def all(self, pattern: str) -> ResilientElementGroup:
+    def all(self, pattern: str) -> GritElementGroup:
         try:
             prog = re.compile(pattern)
             filtered = [e for text, e in self._pairs if prog.search(text)]
-            return self.resilient_element_group(filtered)
+            return self.grit_element_group(filtered)
         except Exception as e:
             logger.warning(f'[seeking] {type(e).__name__}: {e} | pattern={pattern!r}')
-            return self.resilient_element_group([])
+            return self.grit_element_group([])
 
 
-class ResilientFrame(_PageScoped):
+class GritFrame(_PageScoped):
     def __init__(self, page: Page, frame: Frame | None) -> None:
         self._page = page
         self._frame = frame
@@ -808,60 +808,60 @@ class ResilientFrame(_PageScoped):
     def raw(self) -> Frame | None:
         return self._frame
 
-    def into(self, selector: str) -> ResilientElement:
+    def into(self, selector: str) -> GritElement:
         if self._frame is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             elem = self._frame.query_selector(selector)
         except Exception as e:
             logger.warning(
                 f'[into] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element(None)
-        return self.resilient_element(elem)
+            return self.grit_element(None)
+        return self.grit_element(elem)
 
-    def into_every(self, selector: str) -> ResilientElementGroup:
+    def into_every(self, selector: str) -> GritElementGroup:
         if self._frame is None:
-            return self.resilient_element_group([])
+            return self.grit_element_group([])
         try:
             elems = self._frame.query_selector_all(selector)
         except Exception as e:
             logger.warning(
                 f'[into_every] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element_group([])
-        return self.resilient_element_group([self.resilient_element(e) for e in elems])
+            return self.grit_element_group([])
+        return self.grit_element_group([self.grit_element(e) for e in elems])
 
-    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> ResilientElement:
+    def until(self, selector: str, state: WaitState = 'attached', timeout: int = 15000) -> GritElement:
         if self._frame is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             elem = self._frame.wait_for_selector(selector, state=state, timeout=timeout)
-            return self.resilient_element(elem)
+            return self.grit_element(elem)
         except Exception as e:
             logger.warning(
                 f'[until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element(None)
+            return self.grit_element(None)
 
 
-class ResilientShadowRoot(_PageScoped):
+class GritShadowRoot(_PageScoped):
     def __init__(self, page: Page, host: ElementHandle | None) -> None:
         self._page = page
         self._host = host
 
-    def into(self, selector: str) -> ResilientElement:
+    def into(self, selector: str) -> GritElement:
         if self._host is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             elem = self._host.evaluate_handle(
                 '(el, sel) => el.shadowRoot?.querySelector(sel) ?? null',
                 selector,
             ).as_element()
-            return self.resilient_element(elem)
+            return self.grit_element(elem)
         except Exception as e:
             logger.error(f'[shadow into] {type(e).__name__}: {e} | selector={selector!r}')
-            return self.resilient_element(None)
+            return self.grit_element(None)
 
     def _shadow_matches(self, selector: str) -> list[ElementHandle]:
         array_handle = self._host.evaluate_handle(
@@ -890,30 +890,30 @@ class ResilientShadowRoot(_PageScoped):
             for handle in props.values():
                 handle.dispose()
 
-    def into_every(self, selector: str) -> ResilientElementGroup:
+    def into_every(self, selector: str) -> GritElementGroup:
         if self._host is None:
-            return self.resilient_element_group([])
+            return self.grit_element_group([])
         try:
             elems = self._shadow_matches(selector)
-            return self.resilient_element_group([self.resilient_element(e) for e in elems])
+            return self.grit_element_group([self.grit_element(e) for e in elems])
         except Exception as e:
             logger.error(
                 f'[shadow into_every] {type(e).__name__}: {e} | selector={selector!r}'
             )
-            return self.resilient_element_group([])
+            return self.grit_element_group([])
 
-    def until(self, selector: str, timeout: int = 15000) -> ResilientElement:
+    def until(self, selector: str, timeout: int = 15000) -> GritElement:
         '''
         wait_for_selector は shadow root を同じようには扱えない。
         代わりに wait_for_function を使う（state='attached' 相当に固定）。
         '''
         if self._host is None:
-            return self.resilient_element(None)
+            return self.grit_element(None)
         try:
             frame = self._host.owner_frame()
             if frame is None:
                 logger.warning('[shadow until] owner_frame is None')
-                return self.resilient_element(None)
+                return self.grit_element(None)
             frame.wait_for_function(
                 '([el, sel]) => Boolean(el.shadowRoot?.querySelector(sel))',
                 arg=[self._host, selector],
@@ -924,4 +924,4 @@ class ResilientShadowRoot(_PageScoped):
             logger.warning(
                 f'[shadow until] {type(e).__name__}: {e} | selector={selector!r} | url={_page_url_for_log(self._page)!r}'
             )
-            return self.resilient_element(None)
+            return self.grit_element(None)

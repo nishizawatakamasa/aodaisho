@@ -2,7 +2,7 @@
 
 ## インストール
 
-`uv add resilient-scraper`
+`uv add grit-scraper`
 
 `open_patchright` を使うとき：Google ChromeをPCにインストールしておく。  
 `open_camoufox` を使うとき：`uv run camoufox fetch`
@@ -18,8 +18,8 @@ DB_PATH = 'data/2026-10-18_030000.db'
 ### create_db.py
 
 ```python
-from resilient_scraper.utils import file_dir
-from resilient_scraper.db import create_sqlite, open_sqlite
+from grit_scraper.utils import file_dir
+from grit_scraper.db import create_sqlite, open_sqlite
 
 from db_path import DB_PATH
 
@@ -44,7 +44,7 @@ with open_sqlite(HERE / DB_PATH) as db:
 ### info_db.ipynb
 
 ```python
-from resilient_scraper.db import open_sqlite
+from grit_scraper.db import open_sqlite
 ```
 ```python
 with open_sqlite('data/2026-10-18_030000.db') as db:
@@ -62,9 +62,9 @@ from urllib.parse import urlencode
 
 from loguru import logger
 
-from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
-from resilient_scraper.utils import file_dir, now_jst, nap, save_log
-from resilient_scraper.db import open_sqlite
+from grit_scraper.grit_playwright import RecycleEvery, open_patchright, grit_page
+from grit_scraper.utils import file_dir, now_jst, nap, save_log
+from grit_scraper.db import open_sqlite
 
 from db_path import DB_PATH
 
@@ -82,7 +82,7 @@ with (
 ):
     urls_table = db.table('urls')
 
-    page = resilient_page(session.next_page())
+    page = grit_page(session.next_page())
     page.goto('https://home.katitas.jp/buyers_search')
     prefecture_urls = page.into_every('div ul li a[href^="https://home.katitas.jp/buyers_search/area"]').urls
 
@@ -90,7 +90,7 @@ with (
     for i, prefecture_url in enumerate(prefecture_urls, 1):
         print(f'prefecture_url {i}/{n}')
         for page_num in range(1, 200):
-            page = resilient_page(session.next_page())
+            page = grit_page(session.next_page())
             response = page.goto(f'{prefecture_url}?{urlencode({"page": page_num})}')
             nap(1, 2)
             nap(4, 8, chance=0.15)
@@ -122,11 +122,11 @@ with (
 from loguru import logger
 from tqdm import tqdm
 
-from resilient_scraper.resilient_playwright import RecycleEvery, open_patchright, resilient_page
-from resilient_scraper.utils import file_dir, now_jst, nap, save_log, zstd_compress
-from resilient_scraper.resilient_curl_cffi import open_curl, resilient_session
-from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
-from resilient_scraper.db import open_sqlite
+from grit_scraper.grit_playwright import RecycleEvery, open_patchright, grit_page
+from grit_scraper.utils import file_dir, now_jst, nap, save_log, zstd_compress
+from grit_scraper.grit_curl_cffi import open_curl, grit_session
+from grit_scraper.grit_selectolax import parse_html, grit_parser
+from grit_scraper.db import open_sqlite
 
 from db_path import DB_PATH
 
@@ -194,7 +194,7 @@ with open_sqlite(db_path) as db:
                 recycle=RecycleEvery(browser=300, context=100, page=20),
             ) as session:
                 for row in tqdm(scrape_targets):
-                    page = resilient_page(session.next_page())
+                    page = grit_page(session.next_page())
                     request_url = row['url']
                     response = page.goto(request_url)
                     status = response.status if response else None
@@ -215,12 +215,12 @@ with open_sqlite(db_path) as db:
         else:
             with open_curl(impersonate='chrome', recycle=100) as pool:
                 for row in tqdm(scrape_targets):
-                    session = resilient_session(pool.next_session())
+                    session = grit_session(pool.next_session())
                     request_url = row['url']
                     response = session.get(request_url)
                     status = response.status_code if response else None
                     raw = response.content if response else None
-                    doc = resilient_parser(parse_html(raw) if raw else None)
+                    doc = grit_parser(parse_html(raw) if raw else None)
                     nap(1, 2)
                     nap(4, 8, chance=0.15)
                     nap(20, 40, chance=0.02)
@@ -244,9 +244,9 @@ from typing import Any
 
 import pyperclip
 
-from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
-from resilient_scraper.utils import file_dir, nfkc, zstd_decompress
-from resilient_scraper.db import map_sqlite
+from grit_scraper.grit_selectolax import parse_html, grit_parser
+from grit_scraper.utils import file_dir, nfkc, zstd_decompress
+from grit_scraper.db import map_sqlite
 
 from db_path import DB_PATH
 
@@ -261,7 +261,7 @@ def main() -> None:
 
 def labels_in_row(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    doc = resilient_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    doc = grit_parser(parse_html(zstd_decompress(blob)) if blob else None)
     return {
         'labels': [s for t in doc.into_every('dt').texts if (s := nfkc(t).strip())],
     }
@@ -277,9 +277,9 @@ if __name__ == '__main__':
 import re
 from typing import Any
 
-from resilient_scraper.resilient_selectolax import parse_html, resilient_parser
-from resilient_scraper.utils import file_dir, write_parquet, save_log, zstd_decompress
-from resilient_scraper.db import map_sqlite
+from grit_scraper.grit_selectolax import parse_html, grit_parser
+from grit_scraper.utils import file_dir, write_parquet, save_log, zstd_decompress
+from grit_scraper.db import map_sqlite
 
 from db_path import DB_PATH
 
@@ -294,7 +294,7 @@ def main() -> None:
 
 def extract(row: dict[str, Any]) -> dict:
     blob = row['html_zstd']
-    doc = resilient_parser(parse_html(zstd_decompress(blob)) if blob else None)
+    doc = grit_parser(parse_html(zstd_decompress(blob)) if blob else None)
     p_seeker = doc.into_every('div > p').seeking
     dt_seeker = doc.into_every('dt').seeking
 

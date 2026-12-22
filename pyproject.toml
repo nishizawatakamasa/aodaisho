@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "resilient-scraper"
+name = "grit-scraper"
 version = "0.1.0"
-description = "自分用・非汎用"
+description = "非汎用"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"

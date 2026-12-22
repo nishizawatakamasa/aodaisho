@@ -110,7 +110,7 @@ def open_curl(
     例::
 
         with open_curl(impersonate='chrome', recycle=100) as pool:
-            session = resilient_session(pool.next_session())
+            session = grit_session(pool.next_session())
             response = session.get(url)
     """
     return CurlPool(
@@ -120,11 +120,11 @@ def open_curl(
     )
 
 
-def resilient_session(session: Session) -> ResilientSession:
-    return ResilientSession(session)
+def grit_session(session: Session) -> GritSession:
+    return GritSession(session)
 
 
-class ResilientSession:
+class GritSession:
     def __init__(self, session: Session) -> None:
         self._session = session
 
