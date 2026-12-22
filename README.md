@@ -1,4 +1,41 @@
-# 自分用・非汎用
+# 非汎用
+
+## 要素探索の思想
+
+今いる要素から見て「どの方向に探すか」を、短い単語で表す。  
+`grit_playwright`（ブラウザ）と `grit_selectolax`（保存済みHTML）で、同じ書き方ができる。
+
+| 書き方 | 探す範囲 | 返すもの |
+| --- | --- | --- |
+| `into(selector)` | 内側（子孫） | 最初の1つ |
+| `into_every(selector)` | 内側（子孫） | 全部（グループ） |
+| `after(selector)` | 後ろの兄弟 | 一番近い1つ |
+| `before(selector)` | 前の兄弟 | 一番近い1つ |
+| `out(selector)` | 外側（祖先） | 一番近い1つ |
+| `seeking.one(pattern)` | グループの中をテキストで | 最初の1つ |
+| `seeking.all(pattern)` | グループの中をテキストで | 全部（グループ） |
+| `until(selector)` | 内側に現れるまで待つ（`grit_playwright` のみ） | 最初の1つ |
+
+- **自身は対象外**：`into` / `into_every` / `after` / `before` / `out` は、自身が selector に一致しても返さない。
+- **兄弟は隣とは限らない**：`after` / `before` は、一致するまで兄弟を順にたどる。兄弟の中身までは探さない。
+- **構造は selector、文言は `seeking`**：`into_every` で候補を集め、`seeking` で絞る。pattern は正規表現の部分一致。テキストは NFKC 正規化と strip をしてから照合するので、pattern は `（１）` ではなく `\(1\)` のように書く。
+- **見つからなくても止まらない**：1つを返すものは空の要素、全部を返すものは空のグループを返す。どちらも `if` で偽になり、空の要素からそのまま探索を続けても例外にならず、最後の `.text` や `.attr()` が `None` になる。
+- **失敗も「見つからない」と同じ扱い**：selector や pattern の誤り、`until` の時間切れは、ログに残して空を返す。
+
+```html
+<dl>
+  <dt>価格</dt>
+  <dd><span>1,280</span>万円</dd>
+</dl>
+```
+
+```python
+# dt を集める → 「価格」を選ぶ → 後ろの dd へ → 中の span へ
+doc.into_every('dt').seeking.one('価格').after('dd').into('span').text  # '1,280'
+
+# 途中で見つからなくても None になるだけ
+doc.into_every('dt').seeking.one('間取り').after('dd').into('span').text  # None
+```
 
 ## インストール
 
