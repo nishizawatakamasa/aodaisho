@@ -98,6 +98,9 @@ with (
             if not response:
                 logger.error(f'goto failed: {prefecture_url!r} page={page_num}')
                 continue
+            if response.status in (403, 429, 503):
+                logger.error(f'HTTP {response.status}, abort: {response.url!r}')
+                raise SystemExit(1)
             if response.status != 200:
                 logger.warning(f'HTTP {response.status}: {response.url!r}')
                 continue
@@ -211,7 +214,7 @@ with open_sqlite(db_path) as db:
                     }, on='request_url')
                     if status in (403, 429, 503):
                         logger.error(f'HTTP {status}, abort: {request_url!r}')
-                        break
+                        raise SystemExit(1)
         else:
             with open_curl(impersonate='chrome', recycle=100) as pool:
                 for row in tqdm(scrape_targets):
@@ -234,7 +237,7 @@ with open_sqlite(db_path) as db:
                     }, on='request_url')
                     if status in (403, 429, 503):
                         logger.error(f'HTTP {status}, abort: {request_url!r}')
-                        break
+                        raise SystemExit(1)
 ```
 
 ### discover.py
