@@ -127,8 +127,8 @@ class _PlaywrightSessionBase:
             self._close_page()
             self._open_page()
 
-    def _on_page_crash(self, page: Page) -> None:
-        if page is self._page:
+    def _on_page_crash(self, crashed_page: Page) -> None:
+        if crashed_page is self._page:
             self._page_crashed = True
 
     def _open_page(self) -> None:
