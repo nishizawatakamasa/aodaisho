@@ -150,8 +150,6 @@ class GritSession:
         """
         if try_cnt < 1:
             raise ValueError(f'try_cnt は 1 以上で指定してください (got {try_cnt})')
-        if len(wait_range) != 2:
-            raise ValueError(f'wait_range は 2 要素で指定してください (got {wait_range})')
         lo, hi = wait_range
         if lo < 0 or hi < 0:
             raise ValueError(f'wait_range は 0 以上で指定してください (got {lo}, {hi})')
